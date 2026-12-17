@@ -120,7 +120,10 @@
   const unwrap = (prev, raw) => { let d = raw - (prev % 360); d = ((d + 540) % 360) - 180; return prev + d; };
 
   function newAcc(up0) {
-    const up = normalize(up0);
+    // "oben" = Display-Seite (Handy wird Display oben gehalten). iOS meldet die Gravitation mit
+    // umgekehrtem Vorzeichen gegenüber der Spec, daher Vorzeichen hier festnageln: z-Anteil >= 0.
+    let up = normalize(up0);
+    if (up[2] < 0) up = [-up[0], -up[1], -up[2]];
     // Referenz für die Nose-Richtung: Längsachse in die Horizontale projiziert
     let e1 = [0 - up[0] * up[1], 1 - up[1] * up[1], 0 - up[2] * up[1]];
     if (norm(e1) < 0.2) e1 = [1 - up[0] * up[0], -up[1] * up[0], -up[2] * up[0]];

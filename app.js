@@ -3,7 +3,7 @@
   const { TrickEngine, classify, integrateSamples, DEFAULTS } = window.TrickEngineLib;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.4';
+  const VERSION = '0.5';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
