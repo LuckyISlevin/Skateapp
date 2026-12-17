@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.9">
+  <link rel="stylesheet" href="style.css?v=0.10">
 </head>
 <body>
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.9</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.10</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
   </header>
 
@@ -95,6 +95,12 @@
         <button id="dlLast" class="btn" type="button" disabled>Letzten Wurf als JSON</button>
         <button id="dlAll" class="btn" type="button" disabled>Alle Würfe als JSON</button>
       </div>
+      <h3 class="sub">Bestätigte Würfe</h3>
+      <p id="confInfo" class="hint" aria-live="polite"></p>
+      <div class="row">
+        <button id="dlConfirmed" class="btn primary-sm" type="button" disabled>Bestätigte + Kalibrierung als JSON</button>
+        <button id="clearConfirmed" class="btn" type="button" disabled>Bestätigte löschen</button>
+      </div>
     </section>
 
     <details class="card">
@@ -147,9 +153,9 @@
     </details>
   </main>
 
-  <script src="engine.js?v=0.9"></script>
-  <script src="sim.js?v=0.9"></script>
-  <script src="viz.js?v=0.9"></script>
-  <script src="app.js?v=0.9"></script>
+  <script src="engine.js?v=0.10"></script>
+  <script src="sim.js?v=0.10"></script>
+  <script src="viz.js?v=0.10"></script>
+  <script src="app.js?v=0.10"></script>
 </body>
 </html>

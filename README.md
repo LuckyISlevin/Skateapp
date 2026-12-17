@@ -28,6 +28,7 @@ Zusätzlich lernen die Kalibrier-Buttons die Achse aus dem dominanten Roh-Kanal 
 Trick auswählen, werfen, Soll/Ist pro Achse ansehen, bei sauberem Wurf bestätigen.
 - Bestätigter Kick-/Heelflip → lernt die Flip-Achse, bestätigter Shove-it → Shove-Achse + BS/FS-Richtung.
 - Kombinierte Tricks setzen nur Richtungen, die noch nicht über Einzel-Tricks kalibriert sind.
+- „Bestätigte + Kalibrierung als JSON“: alle bestätigten echten Würfe (überleben Reload, localStorage) mit Roh-Samples, Stance, Kalibrierung und Schwellwerten.
 - Stance-Schalter Regular/Goofy spiegelt Kick/Heel und BS/FS (dreht flipSign und shoveSign um).
 - Statistik pro Trick (bestätigt, erkannt/Versuche) in localStorage; bestätigte Würfe tragen `label` im JSON-Export (Trainingsdaten).
 

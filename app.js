@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.9';
+  const VERSION = '0.10';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -13,7 +13,8 @@
   // Achsen-Mapping: Roh-Kanäle [alpha, beta, gamma] -> Körperachsen x (quer), y (lang), z (hoch).
   // Ausgangsbasis ist eine Voreinstellung (Spec oder WebKit). Per Kalibrier-Wurf werden
   // y (Kickflip) und z (Shove-it) direkt aus den Daten gelernt, x = y × z.
-  const isWebKitMotion = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+  // iOS-Erkennung per UA (requestPermission gibt es inzwischen auch in Chrome, taugt also nicht als iOS-Merkmal)
+  const isWebKitMotion = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const PRESETS = {
     // Zeilen: x, y, z ; Spalten: alpha, beta, gamma
     spec:   [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
@@ -412,6 +413,9 @@
       }
     }
     th.label = t.name;
+    th.labelId = t.id;
+    th.stance = settings.stance;
+    addConfirmed(th);
     statFor(t.id).confirmed++;
     saveStats();
     engine.setOptions(settings); persist(); reclassify();
@@ -476,6 +480,56 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
+  // --- Bestätigte Würfe: dauerhaft speichern (überleben Reload) und schlank exportieren ----
+  const CONF_KEY = 'flipphone.confirmed.v1';
+  let confirmed = [];
+  try { confirmed = JSON.parse(localStorage.getItem(CONF_KEY) || '[]'); } catch (_) { confirmed = []; }
+  const slim = (th) => ({
+    at: th.at, version: th.version, label: th.label, labelId: th.labelId, stance: th.stance,
+    detected: th.result && th.result.name, flip: th.flip, shove: th.shove, imp: th.imp,
+    flipInt: th.flipInt, shoveInt: th.shoveInt, upsideDown: th.upsideDown, up0: th.up0,
+    airMs: th.airMs, peakGyro: th.peakGyro, trigger: th.trigger, simulated: th.simulated,
+    // Rohdaten pro Sample: Zeit, Beschleunigung, Roh-Gyro (vor Mapping)
+    samples: th.samples.map((x) => ({ t: x.t, ax: x.ax, ay: x.ay, az: x.az, ra: x.ra, rb: x.rb, rg: x.rg }))
+  });
+  function saveConfirmed() {
+    try { localStorage.setItem(CONF_KEY, JSON.stringify(confirmed)); }
+    catch (_) { $('confInfo').textContent = 'Speicher voll: bitte exportieren und löschen.'; }
+  }
+  function renderConfirmed() {
+    const n = confirmed.length;
+    $('dlConfirmed').disabled = !n;
+    $('clearConfirmed').disabled = !n;
+    $('confInfo').textContent = n ? `${n} bestätigte Würfe gespeichert.` : 'Noch keine bestätigten Würfe.';
+  }
+  function addConfirmed(th) {
+    if (th.simulated) return; // nur echte Würfe als Trainingsdaten
+    confirmed.push(slim(th));
+    saveConfirmed();
+    renderConfirmed();
+  }
+  $('dlConfirmed').addEventListener('click', () => {
+    if (!confirmed.length) return;
+    const calibration = {
+      appVersion: VERSION, stance: settings.stance, flipSign: settings.flipSign, shoveSign: settings.shoveSign,
+      axisMap: settings.axisMap, axisCal: settings.axisCal, isWebKitMotion
+    };
+    const thresholds = {};
+    Object.keys(DEFAULTS).forEach((k) => { if (k !== 'flipSign' && k !== 'shoveSign') thresholds[k] = settings[k]; });
+    download(`bestaetigt-${stamp()}.json`, { exportedAt: new Date().toISOString(), calibration, thresholds, throws: confirmed });
+  });
+  $('clearConfirmed').addEventListener('click', () => {
+    if ($('clearConfirmed').dataset.armed !== '1') {
+      $('clearConfirmed').dataset.armed = '1';
+      $('clearConfirmed').textContent = 'Wirklich löschen?';
+      setTimeout(() => { $('clearConfirmed').dataset.armed = ''; $('clearConfirmed').textContent = 'Bestätigte löschen'; }, 4000);
+      return;
+    }
+    confirmed = []; saveConfirmed(); renderConfirmed();
+    $('clearConfirmed').dataset.armed = ''; $('clearConfirmed').textContent = 'Bestätigte löschen';
+  });
+  renderConfirmed();
+
   $('dlLast').addEventListener('click', () => lastThrow && download(`wurf-${stamp()}.json`, lastThrow));
   $('dlAll').addEventListener('click', () => history.length && download(`session-${stamp()}.json`, { settings, throws: history }));
 
