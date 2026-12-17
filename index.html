@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.8">
+  <link rel="stylesheet" href="style.css?v=0.9">
 </head>
 <body>
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.8</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.9</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
   </header>
 
@@ -43,7 +43,14 @@
     </section>
 
     <section class="card" aria-labelledby="trickHead">
-      <h2 id="trickHead">Trickliste</h2>
+      <div class="trick-head">
+        <h2 id="trickHead">Trickliste</h2>
+        <fieldset class="seg">
+          <legend class="visually-hidden">Stance</legend>
+          <label><input type="radio" name="stance" value="regular"><span>Regular</span></label>
+          <label><input type="radio" name="stance" value="goofy"><span>Goofy</span></label>
+        </fieldset>
+      </div>
       <div id="target" class="target" tabindex="-1" hidden aria-live="polite">
         <p class="tg-name"><span id="tgName"></span> <small id="tgRot"></small></p>
         <div class="viz-pair">
@@ -140,9 +147,9 @@
     </details>
   </main>
 
-  <script src="engine.js?v=0.8"></script>
-  <script src="sim.js?v=0.8"></script>
-  <script src="viz.js?v=0.8"></script>
-  <script src="app.js?v=0.8"></script>
+  <script src="engine.js?v=0.9"></script>
+  <script src="sim.js?v=0.9"></script>
+  <script src="viz.js?v=0.9"></script>
+  <script src="app.js?v=0.9"></script>
 </body>
 </html>

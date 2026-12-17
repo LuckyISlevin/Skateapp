@@ -109,3 +109,13 @@ input[type="number"] { width: 6em; }
 .viz-pair figcaption { font-size: .8rem; color: var(--muted); text-align: center; padding: 2px 0 6px; }
 .viz-empty { display: none; position: absolute; inset: 0 0 24px; margin: 0; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; }
 .viz-pair figure[data-empty="1"] .viz-empty { display: flex; }
+
+/* Stance-Schalter */
+.trick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.trick-head h2 { margin: 0; }
+.seg { display: inline-flex; border: 1px solid #3d4652; border-radius: 10px; padding: 2px; margin: 0; gap: 2px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 8px; font-weight: 600; color: var(--muted); }
+.seg input:checked + span { background: var(--accent); color: #0b1a0f; }
+.seg input:focus-visible + span { outline: 3px solid #74c0fc; outline-offset: 1px; }

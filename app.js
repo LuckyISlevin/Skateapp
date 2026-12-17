@@ -4,11 +4,11 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.8';
+  const VERSION = '0.9';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
-  const settings = Object.assign({}, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {} }, saved);
+  const settings = Object.assign({}, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {}, stance: 'regular' }, saved);
 
   // Achsen-Mapping: Roh-Kanäle [alpha, beta, gamma] -> Körperachsen x (quer), y (lang), z (hoch).
   // Ausgangsbasis ist eine Voreinstellung (Spec oder WebKit). Per Kalibrier-Wurf werden
@@ -228,7 +228,7 @@
     const ax = (k) => c[k] ? ['α', 'β', 'γ'][c[k].ch] : 'Voreinstellung';
     $('calState').textContent =
       `Kalibrierung – Flip-Achse: ${ax('y')} (Kick = ${settings.flipSign > 0 ? '+' : '−'}), ` +
-      `Shove-Achse: ${ax('z')} (BS = ${settings.shoveSign > 0 ? '+' : '−'})` +
+      `Shove-Achse: ${ax('z')} (BS = ${settings.shoveSign > 0 ? '+' : '−'}), Stance: ${settings.stance === 'goofy' ? 'Goofy' : 'Regular'}` +
       (c.y && c.z ? '.' : '. Tipp: Kickflip oder Heelflip und einen Shove-it aus der Trickliste bestätigen.');
   }
   // dominanter Roh-Kanal eines Wurfs = gesuchte Achse
@@ -417,6 +417,19 @@
     engine.setOptions(settings); persist(); reclassify();
     $('tgNote').textContent = notes.join(' · ');
   }
+  // Stance: Goofy spiegelt Kick/Heel und BS/FS. flipSign/shoveSign sind immer die Werte für die aktuelle Stance,
+  // ein Wechsel dreht also beide um. Kalibrierung gilt damit für die Stance, in der geworfen wurde.
+  function renderStance() {
+    document.querySelectorAll('input[name="stance"]').forEach((r) => { r.checked = r.value === settings.stance; });
+  }
+  document.querySelectorAll('input[name="stance"]').forEach((r) => r.addEventListener('change', () => {
+    if (!r.checked || r.value === settings.stance) return;
+    settings.stance = r.value;
+    settings.flipSign *= -1;
+    settings.shoveSign *= -1;
+    engine.setOptions(settings); persist(); reclassify();
+  }));
+  renderStance();
   $('tgConfirm').addEventListener('click', confirmTarget);
   $('tgClear').addEventListener('click', () => selectTarget(null));
   $('resetStats').addEventListener('click', () => { stats = {}; saveStats(); renderTricks(); });
@@ -428,7 +441,8 @@
     engine.setOptions(settings); persist(); reclassify();
   });
   $('resetAll').addEventListener('click', () => {
-    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {}, calVersion: 2 });
+    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {}, calVersion: 2, stance: 'regular' });
+    renderStance();
     engine.setOptions(settings); persist(); fillSettings(); reclassify();
   });
 
