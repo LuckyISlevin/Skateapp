@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.7';
+  const VERSION = '0.8';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -26,8 +26,11 @@
     const preset = PRESETS[settings.axisMap] ? settings.axisMap : (isWebKitMotion ? 'webkit' : 'spec');
     const [x0, y0, z0] = PRESETS[preset] || PRESETS.spec;
     const cal = settings.axisCal || {};
-    let y = cal.y ? unit(cal.y.ch, cal.y.sign) : null;
-    let z = cal.z ? unit(cal.z.ch, cal.z.sign) : null;
+    // Kalibrierung legt nur fest, WELCHER Roh-Kanal welche Achse ist (Vorzeichen bleibt physikalisch +).
+    // Damit bleibt das Gyro-System deckungsgleich mit dem Beschleunigungssensor (Hochachse aus der Gravitation).
+    // Welche Drehrichtung Kick/Heel bzw. BS/FS heißt, regeln allein flipSign/shoveSign.
+    let y = cal.y ? unit(cal.y.ch, 1) : null;
+    let z = cal.z ? unit(cal.z.ch, 1) : null;
     if (y && z && collinear(y, z)) z = null; // widersprüchlich -> letzte Kalibrierung gewinnt nicht doppelt
     if (!y) y = z && collinear(z, y0) ? x0 : y0;
     if (!z) z = collinear(y, z0) ? x0 : z0;
@@ -47,6 +50,10 @@
       I[0] += (a.ra + b.ra) / 2 * dt; I[1] += (a.rb + b.rb) / 2 * dt; I[2] += (a.rg + b.rg) / 2 * dt;
     }
     return I;
+  }
+  if (settings.calVersion !== 2) {
+    // v0.8: Achsen-Kalibrierung ohne Vorzeichen -> alte Kalibrierung ist nicht mehr gültig
+    settings.axisCal = {}; settings.flipSign = 1; settings.shoveSign = 1; settings.calVersion = 2;
   }
   const persist = () => localStorage.setItem(STORE, JSON.stringify(settings));
 
@@ -218,9 +225,10 @@
   // --- Kalibrierung -----------------------------------------------------------
   function renderCal() {
     const c = settings.axisCal || {};
-    const ax = (k) => c[k] ? `${c[k].sign > 0 ? '+' : '−'}${['α', 'β', 'γ'][c[k].ch]}` : 'Voreinstellung';
+    const ax = (k) => c[k] ? ['α', 'β', 'γ'][c[k].ch] : 'Voreinstellung';
     $('calState').textContent =
-      `Kalibrierung – Flip-Achse: ${ax('y')}, Shove-Achse: ${ax('z')}` +
+      `Kalibrierung – Flip-Achse: ${ax('y')} (Kick = ${settings.flipSign > 0 ? '+' : '−'}), ` +
+      `Shove-Achse: ${ax('z')} (BS = ${settings.shoveSign > 0 ? '+' : '−'})` +
       (c.y && c.z ? '.' : '. Tipp: Kickflip oder Heelflip und einen Shove-it aus der Trickliste bestätigen.');
   }
   // dominanter Roh-Kanal eines Wurfs = gesuchte Achse
@@ -381,13 +389,13 @@
       const MIN = 90; // Mindest-Rotation, sonst nicht kalibrieren
       if (t.flip && !t.shove && Math.abs(th.flipInt ?? th.flip) >= MIN) {
         const d = dominant(th);
-        settings.axisCal = Object.assign({}, settings.axisCal, { y: { ch: d.ch, sign: d.sign * Math.sign(t.flip) } });
-        settings.flipSign = 1;
-        notes.push('Flip-Achse kalibriert');
+        settings.axisCal = Object.assign({}, settings.axisCal, { y: { ch: d.ch } });
+        reclassify(); // neues Mapping anwenden, dann Richtung am Wurf festmachen
+        settings.flipSign = (Math.sign(th.flip) || 1) * Math.sign(t.flip);
+        notes.push('Flip-Achse und Richtung kalibriert');
       } else if (t.shove && !t.flip && Math.abs(th.shove) >= MIN) {
         const d = dominant(th);
-        settings.axisCal = Object.assign({}, settings.axisCal, { z: { ch: d.ch, sign: d.sign } });
-        settings.shoveSign = 1;
+        settings.axisCal = Object.assign({}, settings.axisCal, { z: { ch: d.ch } });
         reclassify(); // neues Mapping anwenden, dann Richtung am Wurf festmachen
         settings.shoveSign = (Math.sign(th.shove) || 1) * Math.sign(t.shove);
         notes.push('Shove-Achse und Richtung kalibriert');
@@ -420,7 +428,7 @@
     engine.setOptions(settings); persist(); reclassify();
   });
   $('resetAll').addEventListener('click', () => {
-    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {} });
+    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {}, calVersion: 2 });
     engine.setOptions(settings); persist(); fillSettings(); reclassify();
   });
 
