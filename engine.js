@@ -99,8 +99,57 @@
   }
 
   // --- Integration (auch offline nutzbar, z. B. nach Achsen-Kalibrierung) -------
+  // Zwei Wege parallel:
+  //  1) Raten-Integrale (flipInt/shoveInt/imp): einfach, aber nur exakt, wenn die Bewegung
+  //     sauber "Flip um Längsachse + Drehung um Hochachse" ist.
+  //  2) Orientierung (Quaternion): daraus die sichtbaren Winkel. Shove = wie weit hat sich
+  //     die Nose um die Hochachse gedreht, Flip = wie weit hat sich das Grip um die Längsachse
+  //     gedreht. Das ist robust bei kombinierten Tricks (360 Flip) und wird bevorzugt.
+  const qMul = (a, b) => [
+    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+  ];
+  const qRot = (q, v) => {
+    const p = qMul(qMul(q, [0, v[0], v[1], v[2]]), [q[0], -q[1], -q[2], -q[3]]);
+    return [p[1], p[2], p[3]];
+  };
+  const qNorm = (q) => { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0] / n, q[1] / n, q[2] / n, q[3] / n]; };
+  const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unwrap = (prev, raw) => { let d = raw - (prev % 360); d = ((d + 540) % 360) - 180; return prev + d; };
+
   function newAcc(up0) {
-    return { up0: up0.slice(), up: up0.slice(), flip: 0, shove: 0, imp: 0, last: null };
+    const up = normalize(up0);
+    // Referenz für die Nose-Richtung: Längsachse in die Horizontale projiziert
+    let e1 = [0 - up[0] * up[1], 1 - up[1] * up[1], 0 - up[2] * up[1]];
+    if (norm(e1) < 0.2) e1 = [1 - up[0] * up[0], -up[1] * up[0], -up[2] * up[0]];
+    e1 = normalize(e1);
+    const c = {
+      up0: up.slice(), up: up.slice(), e1, e2: cross3(up, e1),
+      flipInt: 0, shoveInt: 0, imp: 0,
+      q: [1, 0, 0, 0], psi: 0, phi: 0, phi0: null, last: null
+    };
+    visual(c);
+    return c;
+  }
+
+  function visual(c) {
+    const up = c.up0;
+    const y = qRot(c.q, [0, 1, 0]);
+    const z = qRot(c.q, [0, 0, 1]);
+    // Shove: Heading der Nose um die Hochachse
+    const psiRaw = Math.atan2(dot(y, c.e2), dot(y, c.e1)) / DEG;
+    // Flip: Grip-Normale um die Längsachse, gemessen gegen "oben"
+    let h = [up[0] - dot(up, y) * y[0], up[1] - dot(up, y) * y[1], up[2] - dot(up, y) * y[2]];
+    const hn = norm(h);
+    c.psi = c.last ? unwrap(c.psi, psiRaw) : psiRaw;
+    if (hn > 0.15) { // Längsachse nicht senkrecht, sonst Flip-Winkel undefiniert -> halten
+      h = [h[0] / hn, h[1] / hn, h[2] / hn];
+      const side = cross3(y, h);
+      const phiRaw = Math.atan2(dot(z, side), dot(z, h)) / DEG;
+      if (c.phi0 === null) { c.phi0 = phiRaw; c.phi = phiRaw; } else c.phi = unwrap(c.phi, phiRaw);
+    }
   }
 
   function step(c, s) {
@@ -110,23 +159,41 @@
       if (!(dt > 0) || dt > 0.05) dt = 1 / 60; // Lücken / Ausreißer abfangen
       const wl = c.last.w;
       const wm = [(w[0] + wl[0]) / 2, (w[1] + wl[1]) / 2, (w[2] + wl[2]) / 2]; // Trapez
-      // Shove: Anteil um Welt-Hochachse, mit "up" vom Intervallanfang
-      c.shove += dot(wm, c.up) * dt;
-      c.flip += wm[1] * dt;
+      c.shoveInt += dot(wm, c.up) * dt;
+      c.flipInt += wm[1] * dt;
       c.imp += wm[0] * dt;
-      // up ist im Weltsystem fest -> im Körpersystem mit -ω mitdrehen
       const wn = norm(wm);
       if (wn > 1e-6) {
-        c.up = normalize(rotate(c.up, [wm[0] / wn, wm[1] / wn, wm[2] / wn], -wn * DEG * dt));
+        const k = [wm[0] / wn, wm[1] / wn, wm[2] / wn];
+        const th = wn * DEG * dt;
+        // up ist im Weltsystem fest -> im Körpersystem mit -ω mitdrehen
+        c.up = normalize(rotate(c.up, k, -th));
+        // Orientierung Körper->Start: q = q ⊗ Δq(ω_body)
+        const sh = Math.sin(th / 2);
+        c.q = qNorm(qMul(c.q, [Math.cos(th / 2), k[0] * sh, k[1] * sh, k[2] * sh]));
       }
     }
     c.last = { t: s.t, w };
+    visual(c);
+  }
+
+  function summarize(c) {
+    const shoveVis = c.psi;
+    const flipVis = c.phi0 === null ? c.flipInt : c.phi - c.phi0;
+    const useInt = Math.abs(c.imp) >= 270; // bei Impossibles steht die Längsachse senkrecht -> Integrale
+    return {
+      flip: useInt ? c.flipInt : flipVis,
+      shove: useInt ? c.shoveInt : shoveVis,
+      imp: c.imp,
+      flipInt: c.flipInt, shoveInt: c.shoveInt,
+      upsideDown: dot(c.up, c.up0) < 0
+    };
   }
 
   function integrateSamples(samples, up0) {
     const c = newAcc(up0 || [0, 0, 1]);
     samples.forEach((s) => step(c, s));
-    return { flip: c.flip, shove: c.shove, imp: c.imp, upsideDown: dot(c.up, c.up0) < 0 };
+    return summarize(c);
   }
 
   // --- Engine ---------------------------------------------------------------
@@ -253,8 +320,7 @@
         return;
       }
       const raw = {
-        flip: c.flip, shove: c.shove, imp: c.imp,
-        upsideDown: dot(c.up, c.up0) < 0,
+        ...summarize(c),
         up0: c.up0,
         airMs, reason, trigger: c.trigger,
         peakGyro: c.peakGyro, minAcc: c.minAcc,

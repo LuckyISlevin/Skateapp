@@ -29,7 +29,7 @@ Zusätzlich lernen die Kalibrier-Buttons die Achse aus dem dominanten Roh-Kanal 
 - Der Rotationsbeginn wird bis 400 ms rückwärts im Puffer gesucht (der Flick passiert noch in der Hand).
 - **Landung:** Gyro < 120 °/s **und** kein Freifall, 100 ms lang (= gefangen), Timeout 2,5 s.
 - **Flip** = ∫ rotationRate.gamma (Körper-y = Längsachse).
-  **Shove** = ∫ ω · up, wobei „up“ aus der Gravitation vor dem Wurf kommt und per Rodrigues-Rotation mitgedreht wird
+  **Shove** = Drehung der Nose um die Hochachse, **Flip** = Drehung des Grips um die Längsachse, beides aus der per Quaternion integrierten Orientierung (robust bei 360 Flips). Die reinen Raten-Integrale werden zur Diagnose mitgeführt (flipInt/shoveInt).
   (sonst wird bei Tre Flips die Shove-Rotation unterschätzt, weil die Hochachse beim Flippen durchs Gerät wandert).
   **Impossible** = ∫ rotationRate.beta (Querachse).
 - Runden auf 180°-Schritte (Toleranz ±70°) → Tabelle: Ollie, (360) Shove-it FS/BS, Kickflip, Heelflip, Double,
