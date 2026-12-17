@@ -1,18 +1,52 @@
 (function () {
   'use strict';
-  const { TrickEngine, classify, DEFAULTS } = window.TrickEngineLib;
+  const { TrickEngine, classify, integrateSamples, DEFAULTS } = window.TrickEngineLib;
   const $ = (id) => document.getElementById(id);
-  const STORE = 'flipphone.settings.v2'; // v2: Achsen-Mapping, alte Kalibrierung verwerfen
+  const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
+  const VERSION = '0.3';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
-  const settings = Object.assign({}, DEFAULTS, { speak: true, axisMap: 'auto' }, saved);
+  const settings = Object.assign({}, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {} }, saved);
 
-  // WebKit (iOS) liefert rotationRate abweichend von der Spezifikation:
-  //   alpha = um x, beta = um y, gamma = um z  (Spec: alpha = z, beta = x, gamma = y)
-  // Intern rechnen wir immer in Spec-Belegung: beta = x, gamma = y, alpha = z.
+  // Achsen-Mapping: Roh-Kanäle [alpha, beta, gamma] -> Körperachsen x (quer), y (lang), z (hoch).
+  // Ausgangsbasis ist eine Voreinstellung (Spec oder WebKit). Per Kalibrier-Wurf werden
+  // y (Kickflip) und z (Shove-it) direkt aus den Daten gelernt, x = y × z.
   const isWebKitMotion = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
-  const useWebKitAxes = () => settings.axisMap === 'webkit' || (settings.axisMap === 'auto' && isWebKitMotion);
+  const PRESETS = {
+    // Zeilen: x, y, z ; Spalten: alpha, beta, gamma
+    spec:   [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+    webkit: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const collinear = (a, b) => Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 0.5;
+  const unit = (ch, sign) => { const v = [0, 0, 0]; v[ch] = sign; return v; };
+  function axisMatrix() {
+    const preset = PRESETS[settings.axisMap] ? settings.axisMap : (isWebKitMotion ? 'webkit' : 'spec');
+    const [x0, y0, z0] = PRESETS[preset] || PRESETS.spec;
+    const cal = settings.axisCal || {};
+    let y = cal.y ? unit(cal.y.ch, cal.y.sign) : null;
+    let z = cal.z ? unit(cal.z.ch, cal.z.sign) : null;
+    if (y && z && collinear(y, z)) z = null; // widersprüchlich -> letzte Kalibrierung gewinnt nicht doppelt
+    if (!y) y = z && collinear(z, y0) ? x0 : y0;
+    if (!z) z = collinear(y, z0) ? x0 : z0;
+    return [cross(y, z), y, z];
+  }
+  let M = axisMatrix();
+  function mapRaw(ra, rb, rg) {
+    const r = [ra, rb, rg];
+    const m = (row) => row[0] * r[0] + row[1] * r[1] + row[2] * r[2];
+    return { beta: m(M[0]), gamma: m(M[1]), alpha: m(M[2]) };
+  }
+  function rawIntegrals(samples) {
+    const I = [0, 0, 0];
+    for (let i = 1; i < samples.length; i++) {
+      const a = samples[i - 1], b = samples[i];
+      let dt = (b.t - a.t) / 1000; if (!(dt > 0) || dt > 0.05) dt = 1 / 60;
+      I[0] += (a.ra + b.ra) / 2 * dt; I[1] += (a.rb + b.rb) / 2 * dt; I[2] += (a.rg + b.rg) / 2 * dt;
+    }
+    return I;
+  }
   const persist = () => localStorage.setItem(STORE, JSON.stringify(settings));
 
   const engine = new TrickEngine(settings, onEngineEvent);
@@ -87,9 +121,7 @@
     let t = e.timeStamp || performance.now();
     if (t <= lastT) t = lastT + 1; // monotone Zeit erzwingen
     lastT = t;
-    const s = useWebKitAxes()
-      ? { t, ax: a.x, ay: a.y, az: a.z, beta: r.alpha, gamma: r.beta, alpha: r.gamma }
-      : { t, ax: a.x, ay: a.y, az: a.z, alpha: r.alpha, beta: r.beta, gamma: r.gamma };
+    const s = Object.assign({ t, ax: a.x, ay: a.y, az: a.z, ra: r.alpha, rb: r.beta, rg: r.gamma }, mapRaw(r.alpha, r.beta, r.gamma));
     feed(s);
   }
 
@@ -110,9 +142,9 @@
     chartMark(ev.samples.length ? ev.samples[ev.samples.length - 1].t : ev.airMs, 'end');
     lastThrow = {
       at: new Date().toISOString(),
-      flip: ev.flip, shove: ev.shove, imp: ev.imp, upsideDown: ev.upsideDown,
+      flip: ev.flip, shove: ev.shove, imp: ev.imp, upsideDown: ev.upsideDown, up0: ev.up0,
       airMs: ev.airMs, trigger: ev.trigger, reason: ev.reason, peakGyro: ev.peakGyro,
-      result: ev.result, label: null, simulated: simActive,
+      result: ev.result, label: null, simulated: simActive, version: VERSION,
       samples: ev.samples
     };
     history.unshift(lastThrow);
@@ -134,8 +166,10 @@
     $('vAir').textContent = Math.round(t.airMs) + ' ms';
     $('vPeak').textContent = Math.round(t.peakGyro) + ' °/s';
     $('vTrig').textContent = t.trigger === 'freefall' ? 'Freifall' : 'Rotation';
-    $('calFlip').disabled = Math.abs(t.flip) < 90;
-    $('calShove').disabled = Math.abs(t.shove) < 90;
+    $('calFlip').disabled = t.simulated;
+    $('calShove').disabled = t.simulated;
+    const I = t.simulated ? null : rawIntegrals(t.samples);
+    $('vRaw').textContent = I ? `∫α ${deg(I[0])} · ∫β ${deg(I[1])} · ∫γ ${deg(I[2])}` : '';
     $('dlLast').disabled = false;
     $('dlAll').disabled = false;
     if (settings.speak) say(r.name);
@@ -156,7 +190,14 @@
 
   // Ergebnis neu klassifizieren (nach Kalibrierung)
   function reclassify() {
-    history.forEach((t) => { t.result = classify(t, settings); });
+    M = axisMatrix();
+    history.forEach((t) => {
+      if (!t.simulated) {
+        t.samples.forEach((s) => Object.assign(s, mapRaw(s.ra, s.rb, s.rg)));
+        Object.assign(t, integrateSamples(t.samples, t.up0));
+      }
+      t.result = classify(t, settings);
+    });
     if (lastThrow) renderResult(lastThrow);
     renderHistory();
     renderCal();
@@ -164,28 +205,43 @@
 
   // --- Kalibrierung -----------------------------------------------------------
   function renderCal() {
+    const c = settings.axisCal || {};
+    const ax = (k) => c[k] ? `${c[k].sign > 0 ? '+' : '−'}${['α', 'β', 'γ'][c[k].ch]}` : 'Voreinstellung';
     $('calState').textContent =
-      `Kalibrierung: Kickflip = ${settings.flipSign > 0 ? '+' : '−'}Flip, BS = ${settings.shoveSign > 0 ? '+' : '−'}Shove. ` +
-      'Einmal einen Kickflip und einen BS Shove-it werfen und hier bestätigen.';
+      `Flip-Achse: ${ax('y')}, Shove-Achse: ${ax('z')}. ` +
+      (c.y && c.z ? 'Kalibriert.' : 'Einen Kickflip und einen BS Shove-it werfen und jeweils direkt danach bestätigen.');
+  }
+  // Kalibrier-Wurf: dominanter Roh-Kanal = gesuchte Achse, Vorzeichen so, dass der Trick positiv zählt
+  function dominant(t) {
+    const I = rawIntegrals(t.samples);
+    let ch = 0;
+    for (let i = 1; i < 3; i++) if (Math.abs(I[i]) > Math.abs(I[ch])) ch = i;
+    return { ch, sign: Math.sign(I[ch]) || 1, deg: I[ch] };
   }
   $('calFlip').addEventListener('click', () => {
-    if (!lastThrow) return;
-    settings.flipSign = Math.sign(lastThrow.flip) || 1;
+    if (!lastThrow || lastThrow.simulated) return;
+    const d = dominant(lastThrow);
+    settings.axisCal = Object.assign({}, settings.axisCal, { y: { ch: d.ch, sign: d.sign } });
+    settings.flipSign = 1;
     lastThrow.label = 'Kickflip';
     engine.setOptions(settings); persist(); reclassify();
   });
   $('calShove').addEventListener('click', () => {
-    if (!lastThrow) return;
+    if (!lastThrow || lastThrow.simulated) return;
+    const d = dominant(lastThrow);
+    settings.axisCal = Object.assign({}, settings.axisCal, { z: { ch: d.ch, sign: d.sign } });
+    settings.shoveSign = 1;
+    reclassify(); // Mapping neu, dann Shove-Vorzeichen am Kalibrier-Wurf festmachen (hängt am Gravitations-Vorzeichen)
     settings.shoveSign = Math.sign(lastThrow.shove) || 1;
     lastThrow.label = 'BS Shove-it';
     engine.setOptions(settings); persist(); reclassify();
   });
   $('resetCal').addEventListener('click', () => {
-    settings.flipSign = 1; settings.shoveSign = 1;
+    settings.flipSign = 1; settings.shoveSign = 1; settings.axisCal = {};
     engine.setOptions(settings); persist(); reclassify();
   });
   $('resetAll').addEventListener('click', () => {
-    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto' });
+    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {} });
     engine.setOptions(settings); persist(); fillSettings(); reclassify();
   });
 
@@ -203,6 +259,7 @@
     if (!el.name) return;
     settings[el.name] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value);
     engine.setOptions(settings); persist();
+    if (el.name === 'axisMap') reclassify();
   });
   form.addEventListener('submit', (e) => e.preventDefault());
   fillSettings();

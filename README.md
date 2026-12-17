@@ -18,6 +18,11 @@ Den Ordner auf einen beliebigen HTTPS-Host legen (Dev-Server mit Zertifikat, Git
 3. **Kalibrieren:** einen Kickflip werfen → „War ein Kickflip“, einen BS Shove-it → „War ein BS Shove-it“.
    Damit sind Drehrichtung (Kick/Heel, BS/FS) für deine Haltung/Stance festgelegt. Wird in localStorage gespeichert.
 
+## iOS-Achsen
+iOS/WebKit liefert `rotationRate` nicht spec-konform: **α = um x, β = um y (Längsachse), γ = um z**.
+Mit echten Würfen geprüft (Kickflip = ∫β ≈ +360°, Shove-it = ∫γ). `app.js` mappt das automatisch.
+Zusätzlich lernen die Kalibrier-Buttons die Achse aus dem dominanten Roh-Kanal des letzten Wurfs.
+
 ## Erkennung
 - **Absprung:** Freifall (|a| < 3,5 m/s² für 50 ms) **oder** schnelle Rotation (> 400 °/s für 50 ms).
   Der zweite Trigger ist nötig, weil bei schnellen Rotationen die Zentripetalbeschleunigung den Freifall überdecken kann.

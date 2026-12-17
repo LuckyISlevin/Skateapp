@@ -98,6 +98,37 @@
     return { name, flipN: f, shoveN: s, impN: i, clean: fq.clean && sq.clean && iq.clean, notes };
   }
 
+  // --- Integration (auch offline nutzbar, z. B. nach Achsen-Kalibrierung) -------
+  function newAcc(up0) {
+    return { up0: up0.slice(), up: up0.slice(), flip: 0, shove: 0, imp: 0, last: null };
+  }
+
+  function step(c, s) {
+    const w = [s.beta, s.gamma, s.alpha]; // °/s in (x, y, z)
+    if (c.last) {
+      let dt = (s.t - c.last.t) / 1000;
+      if (!(dt > 0) || dt > 0.05) dt = 1 / 60; // Lücken / Ausreißer abfangen
+      const wl = c.last.w;
+      const wm = [(w[0] + wl[0]) / 2, (w[1] + wl[1]) / 2, (w[2] + wl[2]) / 2]; // Trapez
+      // Shove: Anteil um Welt-Hochachse, mit "up" vom Intervallanfang
+      c.shove += dot(wm, c.up) * dt;
+      c.flip += wm[1] * dt;
+      c.imp += wm[0] * dt;
+      // up ist im Weltsystem fest -> im Körpersystem mit -ω mitdrehen
+      const wn = norm(wm);
+      if (wn > 1e-6) {
+        c.up = normalize(rotate(c.up, [wm[0] / wn, wm[1] / wn, wm[2] / wn], -wn * DEG * dt));
+      }
+    }
+    c.last = { t: s.t, w };
+  }
+
+  function integrateSamples(samples, up0) {
+    const c = newAcc(up0 || [0, 0, 1]);
+    samples.forEach((s) => step(c, s));
+    return { flip: c.flip, shove: c.shove, imp: c.imp, upsideDown: dot(c.up, c.up0) < 0 };
+  }
+
   // --- Engine ---------------------------------------------------------------
   class TrickEngine {
     constructor(opts, onEvent) {
@@ -191,12 +222,9 @@
         trigger,
         takeoffT,
         startT: this.buf[startIdx].t,
-        up0: this.refUp.slice(),
-        up: this.refUp.slice(),
-        flip: 0, shove: 0, imp: 0,
+        ...newAcc(this.refUp),
         peakGyro: 0,
         minAcc: Infinity,
-        last: null,
         samples: []
       };
       this.onEvent({ type: 'takeoff', trigger, t: takeoffT });
@@ -205,26 +233,10 @@
 
     _integrate(s) {
       const c = this.cur;
-      c.samples.push({ t: s.t, ax: s.ax, ay: s.ay, az: s.az, alpha: s.alpha, beta: s.beta, gamma: s.gamma });
+      c.samples.push(Object.assign({}, s));
       c.peakGyro = Math.max(c.peakGyro, s.gMag);
       c.minAcc = Math.min(c.minAcc, s.aMag);
-      const w = [s.beta, s.gamma, s.alpha]; // °/s in (x, y, z)
-      if (c.last) {
-        let dt = (s.t - c.last.t) / 1000;
-        if (!(dt > 0) || dt > 0.05) dt = 1 / 60; // Lücken / Ausreißer abfangen
-        const wl = c.last.w;
-        const wm = [(w[0] + wl[0]) / 2, (w[1] + wl[1]) / 2, (w[2] + wl[2]) / 2]; // Trapez
-        // Shove: Anteil um Welt-Hochachse, mit "up" vom Intervallanfang
-        c.shove += dot(wm, c.up) * dt;
-        c.flip += wm[1] * dt;
-        c.imp += wm[0] * dt;
-        // up ist im Weltsystem fest -> im Körpersystem mit -ω mitdrehen
-        const wn = norm(wm);
-        if (wn > 1e-6) {
-          c.up = normalize(rotate(c.up, [wm[0] / wn, wm[1] / wn, wm[2] / wn], -wn * DEG * dt));
-        }
-      }
-      c.last = { t: s.t, w };
+      step(c, s);
     }
 
     _land(landT, reason) {
@@ -243,6 +255,7 @@
       const raw = {
         flip: c.flip, shove: c.shove, imp: c.imp,
         upsideDown: dot(c.up, c.up0) < 0,
+        up0: c.up0,
         airMs, reason, trigger: c.trigger,
         peakGyro: c.peakGyro, minAcc: c.minAcc,
         samples: c.samples
@@ -252,7 +265,7 @@
     }
   }
 
-  const api = { TrickEngine, classify, DEFAULTS };
+  const api = { TrickEngine, classify, integrateSamples, DEFAULTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TrickEngineLib = api;
 })(typeof window !== 'undefined' ? window : globalThis);

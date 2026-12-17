@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=0.3">
 </head>
 <body>
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.3</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
   </header>
 
@@ -29,6 +29,7 @@
       <h2 id="resultHead" class="visually-hidden">Letzter Trick</h2>
       <p id="trickName" class="trick" aria-live="assertive" aria-atomic="true">–</p>
       <p id="trickNotes" class="notes"></p>
+      <p id="vRaw" class="hint raw"></p>
       <dl class="stats">
         <div><dt>Flip</dt><dd id="vFlip">–</dd></div>
         <div><dt>Shove</dt><dd id="vShove">–</dd></div>
@@ -121,8 +122,8 @@
     </details>
   </main>
 
-  <script src="engine.js"></script>
-  <script src="sim.js"></script>
-  <script src="app.js"></script>
+  <script src="engine.js?v=0.3"></script>
+  <script src="sim.js?v=0.3"></script>
+  <script src="app.js?v=0.3"></script>
 </body>
 </html>
