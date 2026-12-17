@@ -3,7 +3,7 @@
   const { TrickEngine, classify, integrateSamples, DEFAULTS } = window.TrickEngineLib;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.5';
+  const VERSION = '0.6';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -147,14 +147,23 @@
       result: ev.result, label: null, simulated: simActive, version: VERSION,
       samples: ev.samples
     };
+    lastThrow.target = targetId;
+    $('tgNote').textContent = '';
+    if (targetId) {
+      const st = statFor(targetId);
+      st.tries++;
+      if (lastThrow.result.name === trickById(targetId).name) st.hits++;
+      saveStats();
+    }
     history.unshift(lastThrow);
     renderResult(lastThrow);
+    renderTricks();
     renderHistory();
   }
 
   function deg(v) { return (v >= 0 ? '+' : '') + Math.round(v) + '°'; }
 
-  function renderResult(t) {
+  function renderResult(t, announce = true) {
     const r = t.result;
     const el = $('trickName');
     el.textContent = r.name;
@@ -166,12 +175,12 @@
     $('vAir').textContent = Math.round(t.airMs) + ' ms';
     $('vPeak').textContent = Math.round(t.peakGyro) + ' °/s';
     $('vTrig').textContent = t.trigger === 'freefall' ? 'Freifall' : 'Rotation';
-    $('calFlip').disabled = t.simulated;
-    $('calShove').disabled = t.simulated;
     const I = t.simulated ? null : rawIntegrals(t.samples);
     $('vRaw').textContent = I ? `∫α ${deg(I[0])} · ∫β ${deg(I[1])} · ∫γ ${deg(I[2])}` : '';
     $('dlLast').disabled = false;
     $('dlAll').disabled = false;
+    renderTarget();
+    if (!announce) return;
     if (settings.speak) say(r.name);
     beep();
   }
@@ -182,7 +191,7 @@
     history.slice(0, 15).forEach((t) => {
       const li = document.createElement('li');
       li.innerHTML = `<strong></strong> <small></small>`;
-      li.querySelector('strong').textContent = t.result.name + (t.simulated ? ' (Sim)' : '');
+      li.querySelector('strong').textContent = t.result.name + (t.simulated ? ' (Sim)' : '') + (t.label ? ` · bestätigt: ${t.label}` : '');
       li.querySelector('small').textContent = `Flip ${deg(t.flip)}, Shove ${deg(t.shove)}, ${Math.round(t.airMs)} ms`;
       ol.appendChild(li);
     });
@@ -198,9 +207,10 @@
       }
       t.result = classify(t, settings);
     });
-    if (lastThrow) renderResult(lastThrow);
+    if (lastThrow) renderResult(lastThrow, false);
     renderHistory();
     renderCal();
+    renderTricks();
   }
 
   // --- Kalibrierung -----------------------------------------------------------
@@ -208,34 +218,167 @@
     const c = settings.axisCal || {};
     const ax = (k) => c[k] ? `${c[k].sign > 0 ? '+' : '−'}${['α', 'β', 'γ'][c[k].ch]}` : 'Voreinstellung';
     $('calState').textContent =
-      `Flip-Achse: ${ax('y')}, Shove-Achse: ${ax('z')}. ` +
-      (c.y && c.z ? 'Kalibriert.' : 'Einen Kickflip und einen BS Shove-it werfen und jeweils direkt danach bestätigen.');
+      `Kalibrierung – Flip-Achse: ${ax('y')}, Shove-Achse: ${ax('z')}` +
+      (c.y && c.z ? '.' : '. Tipp: Kickflip oder Heelflip und einen Shove-it aus der Trickliste bestätigen.');
   }
-  // Kalibrier-Wurf: dominanter Roh-Kanal = gesuchte Achse, Vorzeichen so, dass der Trick positiv zählt
+  // dominanter Roh-Kanal eines Wurfs = gesuchte Achse
   function dominant(t) {
     const I = rawIntegrals(t.samples);
     let ch = 0;
     for (let i = 1; i < 3; i++) if (Math.abs(I[i]) > Math.abs(I[ch])) ch = i;
     return { ch, sign: Math.sign(I[ch]) || 1, deg: I[ch] };
   }
-  $('calFlip').addEventListener('click', () => {
-    if (!lastThrow || lastThrow.simulated) return;
-    const d = dominant(lastThrow);
-    settings.axisCal = Object.assign({}, settings.axisCal, { y: { ch: d.ch, sign: d.sign } });
-    settings.flipSign = 1;
-    lastThrow.label = 'Kickflip';
+
+  // --- Trickliste ---------------------------------------------------------------
+  // Soll-Rotation: flip + = Kickflip-Richtung, shove + = BS, imp = Impossible
+  const TRICKS = [
+    { id: 'ollie', flip: 0, shove: 0 },
+    { id: 'bs-shove', flip: 0, shove: 180 },
+    { id: 'fs-shove', flip: 0, shove: -180 },
+    { id: 'bs-360-shove', flip: 0, shove: 360 },
+    { id: 'fs-360-shove', flip: 0, shove: -360 },
+    { id: 'kickflip', flip: 360, shove: 0 },
+    { id: 'heelflip', flip: -360, shove: 0 },
+    { id: 'varial-kickflip', flip: 360, shove: 180 },
+    { id: 'hardflip', flip: 360, shove: -180 },
+    { id: 'varial-heelflip', flip: -360, shove: -180 },
+    { id: 'inward-heelflip', flip: -360, shove: 180 },
+    { id: 'tre-flip', flip: 360, shove: 360 },
+    { id: 'laser-flip', flip: -360, shove: -360 },
+    { id: 'double-kickflip', flip: 720, shove: 0 },
+    { id: 'double-heelflip', flip: -720, shove: 0 },
+    { id: 'impossible', flip: 0, shove: 0, imp: 360 }
+  ].map((t) => Object.assign(t, {
+    imp: t.imp || 0,
+    name: classify({ flip: t.flip, shove: t.shove, imp: t.imp || 0, upsideDown: false }, { flipSign: 1, shoveSign: 1 }).name
+  }));
+  const trickById = (id) => TRICKS.find((t) => t.id === id);
+  const STATS_KEY = 'flipphone.stats.v1';
+  let stats = {};
+  try { stats = JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); } catch (_) { stats = {}; }
+  const statFor = (id) => (stats[id] = stats[id] || { tries: 0, hits: 0, confirmed: 0 });
+  const saveStats = () => { try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (_) {} };
+  let targetId = null;
+  try { targetId = localStorage.getItem('flipphone.target') || null; } catch (_) {}
+  if (targetId && !trickById(targetId)) targetId = null;
+
+  function rotText(t) {
+    const parts = [];
+    if (t.flip) parts.push(`Flip ${Math.abs(t.flip)}° ${t.flip > 0 ? 'Kick' : 'Heel'}`);
+    if (t.shove) parts.push(`Shove ${Math.abs(t.shove)}° ${t.shove > 0 ? 'BS' : 'FS'}`);
+    if (t.imp) parts.push(`Impossible ${Math.abs(t.imp)}°`);
+    return parts.length ? parts.join(' · ') : 'keine Rotation';
+  }
+
+  function renderTricks() {
+    const ul = $('trickList');
+    ul.innerHTML = '';
+    TRICKS.forEach((t) => {
+      const st = stats[t.id];
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'trick-btn';
+      b.setAttribute('aria-pressed', String(t.id === targetId));
+      b.innerHTML = '<span class="tn"></span><span class="tr"></span><span class="ts"></span>';
+      b.querySelector('.tn').textContent = t.name;
+      b.querySelector('.tr').textContent = rotText(t);
+      b.querySelector('.ts').textContent = st ? `${st.confirmed} ✓ · ${st.hits}/${st.tries} erkannt` : '';
+      b.addEventListener('click', () => selectTarget(t.id === targetId ? null : t.id));
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+  }
+
+  function selectTarget(id) {
+    targetId = id;
+    try { id ? localStorage.setItem('flipphone.target', id) : localStorage.removeItem('flipphone.target'); } catch (_) {}
+    renderTricks();
+    renderTarget();
+    if (id) $('target').focus();
+  }
+
+  function axisLine(label, want, got, posWord, negWord, tol) {
+    const ok = Math.abs(got - want) <= tol;
+    const w = want ? `${Math.abs(want)}° ${want > 0 ? posWord : negWord}` : '0°';
+    const g = got === null ? '–' : `${Math.abs(Math.round(got))}° ${Math.round(got) === 0 ? '' : got > 0 ? posWord : negWord}`.trim();
+    return { html: `<tr><th scope="row">${label}</th><td>${w}</td><td>${g}</td><td>${got === null ? '' : ok ? '✓' : '✗'}</td></tr>`, ok };
+  }
+
+  function renderTarget() {
+    const box = $('target');
+    const t = targetId && trickById(targetId);
+    box.hidden = !t;
+    if (!t) return;
+    $('tgName').textContent = t.name;
+    $('tgRot').textContent = rotText(t);
+    // Letzter Wurf gegen diese Auswahl (nur wenn er bei dieser Auswahl geworfen wurde)
+    const th = lastThrow && lastThrow.target === t.id ? lastThrow : null;
+    const fs = settings.flipSign, ss = settings.shoveSign, tol = settings.tolDeg;
+    const rows = [
+      axisLine('Flip', t.flip, th ? th.flip * fs : null, 'Kick', 'Heel', tol),
+      axisLine('Shove', t.shove, th ? th.shove * ss : null, 'BS', 'FS', tol)
+    ];
+    if (t.imp || (th && Math.abs(th.imp) > 90)) rows.push(axisLine('Impossible', t.imp, th ? Math.abs(th.imp) : null, '', '', tol));
+    $('tgTable').innerHTML = '<tr><th></th><th scope="col">Soll</th><th scope="col">Ist</th><th></th></tr>' + rows.map((r) => r.html).join('');
+    const st = $('tgStatus');
+    const conf = $('tgConfirm');
+    if (!th) {
+      st.textContent = 'Jetzt werfen. Danach siehst du hier Soll und Ist.';
+      st.dataset.ok = '';
+      conf.disabled = true;
+    } else {
+      const hit = th.result.name === t.name;
+      st.textContent = th.label ? `Bestätigt als ${th.label}.` : hit ? `Erkannt: ${th.result.name}` : `Erkannt als ${th.result.name}`;
+      st.dataset.ok = hit ? '1' : '0';
+      conf.disabled = !!th.label;
+    }
+  }
+
+  // Bestätigen: Wurf labeln, Statistik, und daraus kalibrieren wo sinnvoll
+  function confirmTarget() {
+    const t = trickById(targetId);
+    const th = lastThrow;
+    if (!t || !th || th.target !== t.id || th.label) return;
+    const notes = [];
+    if (!th.simulated) {
+      const MIN = 90; // Mindest-Rotation, sonst nicht kalibrieren
+      if (t.flip && !t.shove && Math.abs(th.flipInt ?? th.flip) >= MIN) {
+        const d = dominant(th);
+        settings.axisCal = Object.assign({}, settings.axisCal, { y: { ch: d.ch, sign: d.sign * Math.sign(t.flip) } });
+        settings.flipSign = 1;
+        notes.push('Flip-Achse kalibriert');
+      } else if (t.shove && !t.flip && Math.abs(th.shove) >= MIN) {
+        const d = dominant(th);
+        settings.axisCal = Object.assign({}, settings.axisCal, { z: { ch: d.ch, sign: d.sign } });
+        settings.shoveSign = 1;
+        reclassify(); // neues Mapping anwenden, dann Richtung am Wurf festmachen
+        settings.shoveSign = (Math.sign(th.shove) || 1) * Math.sign(t.shove);
+        notes.push('Shove-Achse und Richtung kalibriert');
+      } else if (t.flip && t.shove && Math.abs(th.flip) >= MIN && Math.abs(th.shove) >= MIN) {
+        // Nur Richtungen setzen, die noch nicht über einen Einzel-Trick kalibriert sind.
+        // Sonst würde z. B. ein Tre Flip aus der Hand, der anders dreht als der Kickflip, den Kickflip umdrehen.
+        const cal = settings.axisCal || {};
+        if (!cal.y) { settings.flipSign = (Math.sign(th.flip) || 1) * Math.sign(t.flip); notes.push('Flip-Richtung kalibriert'); }
+        else if (Math.sign(th.flip * settings.flipSign) !== Math.sign(t.flip)) notes.push('Flip dreht anders als dein bestätigter Kick-/Heelflip, Kalibrierung bleibt');
+        if (!cal.z) { settings.shoveSign = (Math.sign(th.shove) || 1) * Math.sign(t.shove); notes.push('Shove-Richtung kalibriert'); }
+        else if (Math.sign(th.shove * settings.shoveSign) !== Math.sign(t.shove)) notes.push('Shove dreht anders als dein bestätigter Shove-it, Kalibrierung bleibt');
+      } else if (t.flip || t.shove) {
+        notes.push('zu wenig Rotation, nicht kalibriert');
+      }
+    }
+    th.label = t.name;
+    statFor(t.id).confirmed++;
+    saveStats();
     engine.setOptions(settings); persist(); reclassify();
-  });
-  $('calShove').addEventListener('click', () => {
-    if (!lastThrow || lastThrow.simulated) return;
-    const d = dominant(lastThrow);
-    settings.axisCal = Object.assign({}, settings.axisCal, { z: { ch: d.ch, sign: d.sign } });
-    settings.shoveSign = 1;
-    reclassify(); // Mapping neu, dann Shove-Vorzeichen am Kalibrier-Wurf festmachen (hängt am Gravitations-Vorzeichen)
-    settings.shoveSign = Math.sign(lastThrow.shove) || 1;
-    lastThrow.label = 'BS Shove-it';
-    engine.setOptions(settings); persist(); reclassify();
-  });
+    $('tgNote').textContent = notes.join(' · ');
+  }
+  $('tgConfirm').addEventListener('click', confirmTarget);
+  $('tgClear').addEventListener('click', () => selectTarget(null));
+  $('resetStats').addEventListener('click', () => { stats = {}; saveStats(); renderTricks(); });
+  renderTricks();
+  renderTarget();
+
   $('resetCal').addEventListener('click', () => {
     settings.flipSign = 1; settings.shoveSign = 1; settings.axisCal = {};
     engine.setOptions(settings); persist(); reclassify();

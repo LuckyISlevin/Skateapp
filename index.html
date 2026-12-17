@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.5">
+  <link rel="stylesheet" href="style.css?v=0.6">
 </head>
 <body>
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.5</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.6</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
   </header>
 
@@ -38,11 +38,24 @@
         <div><dt>Peak Gyro</dt><dd id="vPeak">–</dd></div>
         <div><dt>Trigger</dt><dd id="vTrig">–</dd></div>
       </dl>
-      <div class="row">
-        <button id="calFlip" class="btn" type="button" disabled>War ein Kickflip</button>
-        <button id="calShove" class="btn" type="button" disabled>War ein BS Shove-it</button>
-      </div>
       <p class="hint" id="calState"></p>
+    </section>
+
+    <section class="card" aria-labelledby="trickHead">
+      <h2 id="trickHead">Trickliste</h2>
+      <div id="target" class="target" tabindex="-1" hidden aria-live="polite">
+        <p class="tg-name"><span id="tgName"></span> <small id="tgRot"></small></p>
+        <table id="tgTable" class="tg-table"></table>
+        <p id="tgStatus" class="tg-status"></p>
+        <div class="row">
+          <button id="tgConfirm" class="btn primary-sm" type="button" disabled>Richtig ausgeführt – bestätigen</button>
+          <button id="tgClear" class="btn" type="button">Auswahl aufheben</button>
+        </div>
+        <p id="tgNote" class="hint"></p>
+      </div>
+      <p class="hint">Trick wählen, werfen, und wenn er sauber war bestätigen. Bestätigte Kickflips/Heelflips und Shove-its kalibrieren die Achsen, kombinierte Tricks die Drehrichtungen.</p>
+      <ul id="trickList" class="tricklist"></ul>
+      <div class="row"><button id="resetStats" class="btn" type="button">Statistik zurücksetzen</button></div>
     </section>
 
     <section class="card" aria-labelledby="liveHead">
@@ -122,8 +135,8 @@
     </details>
   </main>
 
-  <script src="engine.js?v=0.5"></script>
-  <script src="sim.js?v=0.5"></script>
-  <script src="app.js?v=0.5"></script>
+  <script src="engine.js?v=0.6"></script>
+  <script src="sim.js?v=0.6"></script>
+  <script src="app.js?v=0.6"></script>
 </body>
 </html>

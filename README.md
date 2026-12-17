@@ -23,6 +23,12 @@ iOS/WebKit liefert `rotationRate` nicht spec-konform: **α = um x, β = um y (L�
 Mit echten Würfen geprüft (Kickflip = ∫β ≈ +360°, Shove-it = ∫γ). `app.js` mappt das automatisch.
 Zusätzlich lernen die Kalibrier-Buttons die Achse aus dem dominanten Roh-Kanal des letzten Wurfs.
 
+## Trickliste
+Trick auswählen, werfen, Soll/Ist pro Achse ansehen, bei sauberem Wurf bestätigen.
+- Bestätigter Kick-/Heelflip → lernt die Flip-Achse, bestätigter Shove-it → Shove-Achse + BS/FS-Richtung.
+- Kombinierte Tricks setzen nur Richtungen, die noch nicht über Einzel-Tricks kalibriert sind.
+- Statistik pro Trick (bestätigt, erkannt/Versuche) in localStorage; bestätigte Würfe tragen `label` im JSON-Export (Trainingsdaten).
+
 ## Erkennung
 - **Absprung:** Freifall (|a| < 3,5 m/s² für 50 ms) **oder** schnelle Rotation (> 400 °/s für 50 ms).
   Der zweite Trigger ist nötig, weil bei schnellen Rotationen die Zentripetalbeschleunigung den Freifall überdecken kann.
