@@ -49,15 +49,15 @@
       <canvas id="chart" width="600" height="180" role="img" aria-label="Verlauf der letzten 3 Sekunden: Beschleunigung und Drehraten"></canvas>
       <ul class="legend" aria-hidden="true">
         <li><i style="--c:#f5f5f5"></i>|a| (m/s²)</li>
-        <li><i style="--c:#ff6b6b"></i>β (x, Impossible)</li>
-        <li><i style="--c:#4dabf7"></i>γ (y, Flip)</li>
-        <li><i style="--c:#ffd43b"></i>α (z, Shove)</li>
+        <li><i style="--c:#ff6b6b"></i>x (Impossible)</li>
+        <li><i style="--c:#4dabf7"></i>y (Flip)</li>
+        <li><i style="--c:#ffd43b"></i>z (Shove)</li>
       </ul>
       <dl class="stats small">
         <div><dt>|a|</dt><dd id="lA">–</dd></div>
-        <div><dt>α</dt><dd id="lAl">–</dd></div>
-        <div><dt>β</dt><dd id="lBe">–</dd></div>
-        <div><dt>γ</dt><dd id="lGa">–</dd></div>
+        <div><dt>z</dt><dd id="lAl">–</dd></div>
+        <div><dt>x</dt><dd id="lBe">–</dd></div>
+        <div><dt>y</dt><dd id="lGa">–</dd></div>
         <div><dt>Rate</dt><dd id="lHz">–</dd></div>
       </dl>
     </section>
@@ -105,6 +105,13 @@
         <label>Ruhe-Schwelle Gyro &lt; <input type="number" step="10" name="calmGyro"> °/s</label>
         <label>Ruhe-Dauer <input type="number" step="10" name="calmMs"> ms</label>
         <label>Toleranz 180°-Raster <input type="number" step="5" name="tolDeg"> °</label>
+        <label>Achsen-Belegung
+          <select name="axisMap">
+            <option value="auto">Automatisch (iOS erkannt → WebKit)</option>
+            <option value="webkit">WebKit/iOS: α = x, β = y, γ = z</option>
+            <option value="spec">W3C-Spec: α = z, β = x, γ = y</option>
+          </select>
+        </label>
         <label class="check"><input type="checkbox" name="speak"> Trick ansagen</label>
         <div class="row">
           <button id="resetCal" class="btn" type="button">Kalibrierung zurücksetzen</button>

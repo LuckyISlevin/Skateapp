@@ -2,11 +2,17 @@
   'use strict';
   const { TrickEngine, classify, DEFAULTS } = window.TrickEngineLib;
   const $ = (id) => document.getElementById(id);
-  const STORE = 'flipphone.settings.v1';
+  const STORE = 'flipphone.settings.v2'; // v2: Achsen-Mapping, alte Kalibrierung verwerfen
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
-  const settings = Object.assign({}, DEFAULTS, { speak: true }, saved);
+  const settings = Object.assign({}, DEFAULTS, { speak: true, axisMap: 'auto' }, saved);
+
+  // WebKit (iOS) liefert rotationRate abweichend von der Spezifikation:
+  //   alpha = um x, beta = um y, gamma = um z  (Spec: alpha = z, beta = x, gamma = y)
+  // Intern rechnen wir immer in Spec-Belegung: beta = x, gamma = y, alpha = z.
+  const isWebKitMotion = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+  const useWebKitAxes = () => settings.axisMap === 'webkit' || (settings.axisMap === 'auto' && isWebKitMotion);
   const persist = () => localStorage.setItem(STORE, JSON.stringify(settings));
 
   const engine = new TrickEngine(settings, onEngineEvent);
@@ -81,7 +87,9 @@
     let t = e.timeStamp || performance.now();
     if (t <= lastT) t = lastT + 1; // monotone Zeit erzwingen
     lastT = t;
-    const s = { t, ax: a.x, ay: a.y, az: a.z, alpha: r.alpha, beta: r.beta, gamma: r.gamma };
+    const s = useWebKitAxes()
+      ? { t, ax: a.x, ay: a.y, az: a.z, beta: r.alpha, gamma: r.beta, alpha: r.gamma }
+      : { t, ax: a.x, ay: a.y, az: a.z, alpha: r.alpha, beta: r.beta, gamma: r.gamma };
     feed(s);
   }
 
@@ -177,7 +185,7 @@
     engine.setOptions(settings); persist(); reclassify();
   });
   $('resetAll').addEventListener('click', () => {
-    Object.assign(settings, DEFAULTS, { speak: true });
+    Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto' });
     engine.setOptions(settings); persist(); fillSettings(); reclassify();
   });
 
@@ -193,7 +201,7 @@
   form.addEventListener('change', (e) => {
     const el = e.target;
     if (!el.name) return;
-    settings[el.name] = el.type === 'checkbox' ? el.checked : parseFloat(el.value);
+    settings[el.name] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value);
     engine.setOptions(settings); persist();
   });
   form.addEventListener('submit', (e) => e.preventDefault());
