@@ -199,6 +199,20 @@
     return summarize(c);
   }
 
+  // Orientierungs-Verlauf für die Ist-Animation
+  function orientationTrack(samples, up0) {
+    const c = newAcc(up0 || [0, 0, 1]);
+    const frames = [];
+    samples.forEach((s) => { step(c, s); frames.push({ t: s.t, q: c.q.slice() }); });
+    const { up0: up, e1, e2 } = c;
+    // Pose: Körper-Vektor -> Anzeige-Welt (X quer, Y = Start-Nose, Z = oben)
+    const poseAt = (i) => {
+      const q = frames[Math.max(0, Math.min(frames.length - 1, i))].q;
+      return (v) => { const w = qRot(q, v); return [-dot(w, e2), dot(w, e1), dot(w, up)]; };
+    };
+    return { frames, poseAt };
+  }
+
   // --- Engine ---------------------------------------------------------------
   class TrickEngine {
     constructor(opts, onEvent) {
@@ -334,7 +348,7 @@
     }
   }
 
-  const api = { TrickEngine, classify, integrateSamples, DEFAULTS };
+  const api = { TrickEngine, classify, integrateSamples, orientationTrack, DEFAULTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TrickEngineLib = api;
 })(typeof window !== 'undefined' ? window : globalThis);

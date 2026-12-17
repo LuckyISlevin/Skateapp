@@ -1,9 +1,10 @@
 (function () {
   'use strict';
-  const { TrickEngine, classify, integrateSamples, DEFAULTS } = window.TrickEngineLib;
+  const { TrickEngine, classify, integrateSamples, orientationTrack, DEFAULTS } = window.TrickEngineLib;
+  const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.6';
+  const VERSION = '0.7';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -179,6 +180,7 @@
     $('vRaw').textContent = I ? `∫α ${deg(I[0])} · ∫β ${deg(I[1])} · ∫γ ${deg(I[2])}` : '';
     $('dlLast').disabled = false;
     $('dlAll').disabled = false;
+    renderLastViz(t);
     renderTarget();
     if (!announce) return;
     if (settings.speak) say(r.name);
@@ -280,15 +282,45 @@
       b.type = 'button';
       b.className = 'trick-btn';
       b.setAttribute('aria-pressed', String(t.id === targetId));
-      b.innerHTML = '<span class="tn"></span><span class="tr"></span><span class="ts"></span>';
+      b.innerHTML = '<canvas class="tc" aria-hidden="true"></canvas><span class="tn"></span><span class="tr"></span><span class="ts"></span>';
       b.querySelector('.tn').textContent = t.name;
       b.querySelector('.tr').textContent = rotText(t);
       b.querySelector('.ts').textContent = st ? `${st.confirmed} ✓ · ${st.hits}/${st.tries} erkannt` : '';
       b.addEventListener('click', () => selectTarget(t.id === targetId ? null : t.id));
       li.appendChild(b);
       ul.appendChild(li);
+      Viz.strobe(b.querySelector('canvas'), (p) => Viz.trickPose(sollRot(t), p));
     });
   }
+
+  // Soll-Rotation in Sensor-Richtung (Kalibrierung berücksichtigen), damit Soll und Ist gleich drehen
+  const sollRot = (t) => ({ flip: t.flip * settings.flipSign, shove: t.shove * settings.shoveSign, imp: t.imp });
+
+  // Ist-Pose aus echtem Wurf: p in [0,1] über die Wurfdauer
+  function istPoseAt(th) {
+    if (!th || th.simulated && !th.samples.length) return null;
+    const tr = orientationTrack(th.samples, th.up0);
+    const f = tr.frames;
+    if (f.length < 2) return null;
+    const t0 = f[0].t, t1 = f[f.length - 1].t;
+    return (p) => {
+      const tt = t0 + p * (t1 - t0);
+      let i = 0;
+      while (i < f.length - 1 && f[i + 1].t <= tt) i++;
+      return tr.poseAt(i);
+    };
+  }
+  function renderLastViz(th) {
+    const c = $('vizLast');
+    const pa = istPoseAt(th);
+    c.hidden = !pa;
+    if (pa) Viz.strobe(c, pa, 8);
+  }
+  let resizeT = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => { renderTricks(); if (lastThrow) renderLastViz(lastThrow); }, 200);
+  });
 
   function selectTarget(id) {
     targetId = id;
@@ -309,11 +341,15 @@
     const box = $('target');
     const t = targetId && trickById(targetId);
     box.hidden = !t;
-    if (!t) return;
+    if (!t) { Viz.stop($('vizSoll')); Viz.stop($('vizIst')); return; }
+    Viz.animate($('vizSoll'), (p) => Viz.trickPose(sollRot(t), p));
     $('tgName').textContent = t.name;
     $('tgRot').textContent = rotText(t);
     // Letzter Wurf gegen diese Auswahl (nur wenn er bei dieser Auswahl geworfen wurde)
     const th = lastThrow && lastThrow.target === t.id ? lastThrow : null;
+    const ist = th && istPoseAt(th);
+    $('vizIstWrap').dataset.empty = ist ? '' : '1';
+    if (ist) Viz.animate($('vizIst'), ist); else Viz.stop($('vizIst'));
     const fs = settings.flipSign, ss = settings.shoveSign, tol = settings.tolDeg;
     const rows = [
       axisLine('Flip', t.flip, th ? th.flip * fs : null, 'Kick', 'Heel', tol),

@@ -6,6 +6,7 @@ Vanilla JS, keine Abhängigkeiten, kein Build.
 - `index.html`, `style.css` – UI
 - `engine.js` – Wurf-Erkennung, Rotations-Integration, Trick-Klassifikation (Browser + Node)
 - `sim.js` – synthetische Würfe zum Testen am Desktop
+- `viz.js` – 3D-Board auf Canvas: Stroboskop-Bilder pro Trick, Soll/Ist-Animation (ohne Library)
 - `app.js` – Sensor-Zugriff, Live-Graph, Kalibrierung, Export, Sprachausgabe
 
 ## Auf dem iPhone testen

@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.6">
+  <link rel="stylesheet" href="style.css?v=0.7">
 </head>
 <body>
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.6</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.7</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
   </header>
 
@@ -29,6 +29,7 @@
       <h2 id="resultHead" class="visually-hidden">Letzter Trick</h2>
       <p id="trickName" class="trick" aria-live="assertive" aria-atomic="true">–</p>
       <p id="trickNotes" class="notes"></p>
+      <canvas id="vizLast" class="viz-strip" hidden role="img" aria-label="Bildfolge der gemessenen Rotation des letzten Wurfs"></canvas>
       <p id="vRaw" class="hint raw"></p>
       <dl class="stats">
         <div><dt>Flip</dt><dd id="vFlip">–</dd></div>
@@ -45,6 +46,10 @@
       <h2 id="trickHead">Trickliste</h2>
       <div id="target" class="target" tabindex="-1" hidden aria-live="polite">
         <p class="tg-name"><span id="tgName"></span> <small id="tgRot"></small></p>
+        <div class="viz-pair">
+          <figure><canvas id="vizSoll" role="img" aria-label="Animation der Soll-Rotation"></canvas><figcaption>Soll</figcaption></figure>
+          <figure id="vizIstWrap" data-empty="1"><canvas id="vizIst" role="img" aria-label="Animation der gemessenen Rotation"></canvas><figcaption>Ist (dein Wurf)</figcaption><p class="viz-empty">Noch kein Wurf</p></figure>
+        </div>
         <table id="tgTable" class="tg-table"></table>
         <p id="tgStatus" class="tg-status"></p>
         <div class="row">
@@ -135,8 +140,9 @@
     </details>
   </main>
 
-  <script src="engine.js?v=0.6"></script>
-  <script src="sim.js?v=0.6"></script>
-  <script src="app.js?v=0.6"></script>
+  <script src="engine.js?v=0.7"></script>
+  <script src="sim.js?v=0.7"></script>
+  <script src="viz.js?v=0.7"></script>
+  <script src="app.js?v=0.7"></script>
 </body>
 </html>
