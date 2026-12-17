@@ -1,0 +1,31 @@
+const { TrickEngine } = require('./engine.js');
+const { simulateThrow } = require('./sim.js');
+const cases = [
+  ['Ollie', {}],
+  ['Kickflip', { flipDeg: 360 }],
+  ['Heelflip', { flipDeg: -360 }],
+  ['BS Shove-it', { shoveDeg: 180 }],
+  ['FS Shove-it', { shoveDeg: -180 }],
+  ['BS 360 Shove-it', { shoveDeg: 360 }],
+  ['Varial Kickflip', { flipDeg: 360, shoveDeg: 180 }],
+  ['Hardflip', { flipDeg: 360, shoveDeg: -180 }],
+  ['Varial Heelflip', { flipDeg: -360, shoveDeg: -180 }],
+  ['Inward Heelflip', { flipDeg: -360, shoveDeg: 180 }],
+  ['360 Flip (Tre Flip)', { flipDeg: 360, shoveDeg: 360 }],
+  ['Laser Flip', { flipDeg: -360, shoveDeg: -360 }],
+  ['Double Kickflip', { flipDeg: 720, airMs: 600 }],
+  ['Impossible', { impDeg: 360 }],
+  ['Halber Kickflip (180°)', { flipDeg: 180 }],
+  ['Kickflip', { flipDeg: 360, centripetal: 0.02 }],
+  ['360 Flip (Tre Flip)', { flipDeg: 360, shoveDeg: 360, airMs: 300, centripetal: 0.03 }],
+];
+let fail = 0;
+for (let run = 0; run < 20; run++) for (const [exp, p] of cases) {
+  let res = null;
+  const e = new TrickEngine({}, ev => { if (ev.type === 'land') res = ev; });
+  for (const s of simulateThrow(p)) e.push(s);
+  const got = res ? res.result.name : '(nix)';
+  if (got !== exp) { fail++; if (run === 0 || fail < 15) console.log('FAIL', exp, '->', got, res && { f: res.flip.toFixed(0), s: res.shove.toFixed(0), i: res.imp.toFixed(0), up: res.upsideDown, air: res.airMs.toFixed(0), trig: res.trigger }); }
+  else if (run === 0) console.log('ok  ', exp.padEnd(22), { f: res.flip.toFixed(0), s: res.shove.toFixed(0), i: res.imp.toFixed(0), air: res.airMs.toFixed(0), trig: res.trigger, notes: res.result.notes.join('; ') });
+}
+console.log('fails', fail, 'of', 20 * cases.length);

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
+  <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#result">Zum Ergebnis springen</a>
+
+  <header class="top">
+    <h1>Flip Phone <span class="tag">Prototyp</span></h1>
+    <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
+  </header>
+
+  <main>
+    <section class="card start" id="startCard">
+      <p>Handy flach halten, <strong>Display nach oben</strong>, <strong>Oberkante = Nose</strong>. Dann flippen und wieder fangen.</p>
+      <button id="startBtn" class="btn primary" type="button">Sensoren starten</button>
+      <p id="startHint" class="hint" hidden></p>
+      <p class="warn">Hülle drauf und über weichem Untergrund üben (Bett, Sofa).</p>
+    </section>
+
+    <section class="card result" id="result" tabindex="-1" aria-labelledby="resultHead">
+      <h2 id="resultHead" class="visually-hidden">Letzter Trick</h2>
+      <p id="trickName" class="trick" aria-live="assertive" aria-atomic="true">–</p>
+      <p id="trickNotes" class="notes"></p>
+      <dl class="stats">
+        <div><dt>Flip</dt><dd id="vFlip">–</dd></div>
+        <div><dt>Shove</dt><dd id="vShove">–</dd></div>
+        <div><dt>Impossible</dt><dd id="vImp">–</dd></div>
+        <div><dt>Airtime ca.</dt><dd id="vAir">–</dd></div>
+        <div><dt>Peak Gyro</dt><dd id="vPeak">–</dd></div>
+        <div><dt>Trigger</dt><dd id="vTrig">–</dd></div>
+      </dl>
+      <div class="row">
+        <button id="calFlip" class="btn" type="button" disabled>War ein Kickflip</button>
+        <button id="calShove" class="btn" type="button" disabled>War ein BS Shove-it</button>
+      </div>
+      <p class="hint" id="calState"></p>
+    </section>
+
+    <section class="card" aria-labelledby="liveHead">
+      <h2 id="liveHead">Live-Daten</h2>
+      <canvas id="chart" width="600" height="180" role="img" aria-label="Verlauf der letzten 3 Sekunden: Beschleunigung und Drehraten"></canvas>
+      <ul class="legend" aria-hidden="true">
+        <li><i style="--c:#f5f5f5"></i>|a| (m/s²)</li>
+        <li><i style="--c:#ff6b6b"></i>β (x, Impossible)</li>
+        <li><i style="--c:#4dabf7"></i>γ (y, Flip)</li>
+        <li><i style="--c:#ffd43b"></i>α (z, Shove)</li>
+      </ul>
+      <dl class="stats small">
+        <div><dt>|a|</dt><dd id="lA">–</dd></div>
+        <div><dt>α</dt><dd id="lAl">–</dd></div>
+        <div><dt>β</dt><dd id="lBe">–</dd></div>
+        <div><dt>γ</dt><dd id="lGa">–</dd></div>
+        <div><dt>Rate</dt><dd id="lHz">–</dd></div>
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="histHead">
+      <h2 id="histHead">Verlauf</h2>
+      <ol id="history" class="history"></ol>
+      <div class="row">
+        <button id="dlLast" class="btn" type="button" disabled>Letzten Wurf als JSON</button>
+        <button id="dlAll" class="btn" type="button" disabled>Alle Würfe als JSON</button>
+      </div>
+    </section>
+
+    <details class="card">
+      <summary>Simulator (Desktop-Test)</summary>
+      <p class="hint">Erzeugt synthetische Sensordaten und schickt sie durch dieselbe Erkennung.</p>
+      <div class="row">
+        <label for="simTrick">Trick</label>
+        <select id="simTrick">
+          <option value="0,0,0">Ollie</option>
+          <option value="360,0,0">Kickflip</option>
+          <option value="-360,0,0">Heelflip</option>
+          <option value="0,180,0">BS Shove-it</option>
+          <option value="0,-180,0">FS Shove-it</option>
+          <option value="0,360,0">BS 360 Shove-it</option>
+          <option value="360,180,0">Varial Kickflip</option>
+          <option value="360,-180,0">Hardflip</option>
+          <option value="-360,-180,0">Varial Heelflip</option>
+          <option value="-360,180,0">Inward Heelflip</option>
+          <option value="360,360,0">360 Flip</option>
+          <option value="-360,-360,0">Laser Flip</option>
+          <option value="720,0,0">Double Kickflip</option>
+          <option value="0,0,360">Impossible</option>
+          <option value="180,0,0">Halber Kickflip</option>
+        </select>
+        <button id="simBtn" class="btn" type="button">Simulieren</button>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>Einstellungen</summary>
+      <form id="settings" class="settings">
+        <label>Freifall-Schwelle |a| &lt; <input type="number" step="0.5" name="freefallThresh"> m/s²</label>
+        <label>Wurf-Schwelle Gyro &gt; <input type="number" step="10" name="throwGyro"> °/s</label>
+        <label>Ruhe-Schwelle Gyro &lt; <input type="number" step="10" name="calmGyro"> °/s</label>
+        <label>Ruhe-Dauer <input type="number" step="10" name="calmMs"> ms</label>
+        <label>Toleranz 180°-Raster <input type="number" step="5" name="tolDeg"> °</label>
+        <label class="check"><input type="checkbox" name="speak"> Trick ansagen</label>
+        <div class="row">
+          <button id="resetCal" class="btn" type="button">Kalibrierung zurücksetzen</button>
+          <button id="resetAll" class="btn" type="button">Alles auf Standard</button>
+        </div>
+      </form>
+    </details>
+  </main>
+
+  <script src="engine.js"></script>
+  <script src="sim.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
