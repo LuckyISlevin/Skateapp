@@ -30,6 +30,7 @@
     maxAirMs: 2500,
     cooldownMs: 700,
     tolDeg: 70,            // Toleranz beim Runden auf 180°-Schritte
+    impDeadDeg: 135,       // |Impossible| darunter = keine Impossible-Rotation (Wackeln)
     flipSign: 1,           // +1: positive Längsrotation = Kickflip (per Kalibrierung setzen)
     shoveSign: 1           // +1: positive Hochachsen-Rotation = BS (per Kalibrierung setzen)
   };
@@ -61,7 +62,8 @@
     const o = Object.assign({}, DEFAULTS, opts);
     const fq = quantize(r.flip * o.flipSign, o.tolDeg);
     const sq = quantize(r.shove * o.shoveSign, o.tolDeg);
-    const iq = quantize(r.imp, o.tolDeg);
+    // Impossible-Achse wackelt bei echten Würfen stark mit (bis ~80° gemessen), daher Totzone statt 180°-Raster um 0
+    const iq = Math.abs(r.imp) < o.impDeadDeg ? { n: 0, clean: true } : quantize(r.imp, o.tolDeg);
     const f = fq.n, s = sq.n, i = iq.n;
     const notes = [];
     if (!fq.clean || !sq.clean || !iq.clean) notes.push('Rotation nicht sauber auf 180°-Schritten');
