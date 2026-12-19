@@ -5,16 +5,80 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111418">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Flip Phone – Trick-Erkennung (Prototyp)</title>
+  <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.11">
+  <link rel="stylesheet" href="style.css?v=0.12">
+  <link rel="stylesheet" href="game.css?v=0.12">
 </head>
 <body>
+  <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
+  <div id="gameView" class="game">
+    <canvas id="gCanvas" class="g-canvas" aria-hidden="true"></canvas>
+
+    <section id="gMenu" class="g-screen g-menu" aria-labelledby="gTitle">
+      <h1 id="gTitle" class="g-logo">FLIP<span>PHONE</span></h1>
+      <p class="g-sub">Dein Handy ist das Board. Trick werfen, fangen, das Board macht ihn nach.</p>
+      <dl class="g-meta">
+        <div><dt>Highscore</dt><dd id="gBest">0</dd></div>
+        <div><dt>Beste Serie</dt><dd id="gBestStreak">0</dd></div>
+        <div><dt>Trick-Leiter</dt><dd id="gLadderProg">0/16</dd></div>
+      </dl>
+      <div class="g-actions">
+        <button id="gFree" class="g-btn g-btn-main" type="button">Freestyle<small>Jeder Trick zählt</small></button>
+        <button id="gLadderBtn" class="g-btn g-btn-alt" type="button">Trick-Leiter<small>Level für Level freispielen</small></button>
+      </div>
+      <p id="gHint" class="g-hint" role="status"></p>
+      <p class="g-small">Handy flach halten, Display oben, Oberkante = Nose. Hülle drauf, über dem Bett üben.</p>
+      <a class="g-devlink" href="#dev">Dev-Ansicht</a>
+    </section>
+
+    <section id="gLadder" class="g-screen g-ladder" hidden aria-labelledby="gLadderHead">
+      <div class="g-bar">
+        <button class="g-icon" type="button" data-go="menu" aria-label="Zurück zum Menü">‹</button>
+        <h2 id="gLadderHead">Trick-Leiter</h2>
+        <span id="gLadderProg2" class="g-chip"></span>
+      </div>
+      <ol id="gLevels" class="g-levels"></ol>
+      <div class="g-bar g-bar-bottom">
+        <button id="gLadderReset" class="g-btn g-btn-ghost" type="button">Fortschritt zurücksetzen</button>
+      </div>
+    </section>
+
+    <section id="gPlay" class="g-screen g-play" hidden aria-label="Spiel">
+      <div class="g-hud">
+        <button class="g-icon" type="button" data-go="back" aria-label="Spiel beenden">‹</button>
+        <div class="g-score"><span class="g-score-lbl">Score</span> <span id="gScore">0</span></div>
+        <div id="gCombo" class="g-combo" hidden></div>
+      </div>
+      <div id="gTarget" class="g-target" hidden>
+        <span id="gLevelNo" class="g-level"></span>
+        <strong id="gTargetName"></strong>
+        <span id="gTargetStars" class="g-stars"></span>
+      </div>
+      <div id="gBanner" class="g-banner" aria-live="assertive" aria-atomic="true">
+        <p id="gBannerTop" class="g-banner-top"></p>
+        <p id="gBannerMain" class="g-banner-main"></p>
+        <p id="gBannerSub" class="g-banner-sub"></p>
+      </div>
+      <div class="g-foot">
+        <p id="gStatus" class="g-status" data-state="ready" role="status">Bereit</p>
+        <div class="g-foot-btns">
+          <button id="gDemo" class="g-btn g-btn-sm" type="button" hidden>Nochmal vormachen</button>
+          <button id="gReplay" class="g-btn g-btn-sm" type="button" disabled>Nochmal ansehen</button>
+          <button id="gNext" class="g-btn g-btn-sm g-btn-main" type="button" hidden>Nächstes Level</button>
+          <button id="gSim" class="g-btn g-btn-sm" type="button" hidden>Sim-Wurf</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="devView" hidden>
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.11</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.12</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
+    <a class="btn dev-game" href="#">Zum Spiel</a>
   </header>
 
   <main>
@@ -152,10 +216,12 @@
       </form>
     </details>
   </main>
+  </div>
 
-  <script src="engine.js?v=0.11"></script>
-  <script src="sim.js?v=0.11"></script>
-  <script src="viz.js?v=0.11"></script>
-  <script src="app.js?v=0.11"></script>
+  <script src="engine.js?v=0.12"></script>
+  <script src="sim.js?v=0.12"></script>
+  <script src="viz.js?v=0.12"></script>
+  <script src="app.js?v=0.12"></script>
+  <script src="game.js?v=0.12"></script>
 </body>
 </html>
