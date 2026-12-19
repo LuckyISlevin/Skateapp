@@ -5,10 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111418">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Flip Phone">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.12">
-  <link rel="stylesheet" href="game.css?v=0.12">
+  <link rel="stylesheet" href="style.css?v=0.13">
+  <link rel="stylesheet" href="game.css?v=0.13">
 </head>
 <body>
   <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
@@ -28,6 +33,7 @@
         <button id="gLadderBtn" class="g-btn g-btn-alt" type="button">Trick-Leiter<small>Level für Level freispielen</small></button>
       </div>
       <p id="gHint" class="g-hint" role="status"></p>
+      <p id="gInstall" class="g-install" hidden>Als App installieren: in Safari <strong>Teilen</strong> → <strong>Zum Home-Bildschirm</strong>. Dann startet Flip Phone im Vollbild ohne Browserleiste.</p>
       <p class="g-small">Handy flach halten, Display oben, Oberkante = Nose. Hülle drauf, über dem Bett üben.</p>
       <a class="g-devlink" href="#dev">Dev-Ansicht</a>
     </section>
@@ -76,7 +82,7 @@
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.12</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp 0.13</span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
     <a class="btn dev-game" href="#">Zum Spiel</a>
   </header>
@@ -165,6 +171,22 @@
         <button id="dlConfirmed" class="btn primary-sm" type="button" disabled>Bestätigte + Kalibrierung als JSON</button>
         <button id="clearConfirmed" class="btn" type="button" disabled>Bestätigte löschen</button>
       </div>
+      <h3 class="sub" id="ghHead">GitHub-Logs</h3>
+      <p class="hint">Lädt bestätigte Würfe samt Kalibrierung als JSON in einen eigenen Branch (Standard <code>logs</code>), main bleibt sauber.
+        Token: <em>Fine-grained</em>, nur dieses Repo, Berechtigung <em>Contents: Read and write</em>.
+        Er bleibt nur auf diesem Gerät (localStorage) und steckt in keinem Export.</p>
+      <form id="ghForm" class="settings" aria-labelledby="ghHead">
+        <label>Token <input type="password" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>
+        <label>Repo <input type="text" name="repo" autocapitalize="off" spellcheck="false"></label>
+        <label>Branch <input type="text" name="branch" autocapitalize="off" spellcheck="false"></label>
+        <label class="check"><input type="checkbox" name="auto"> Nach jedem Bestätigen automatisch hochladen</label>
+        <div class="row">
+          <button id="ghUpload" class="btn primary-sm" type="button">Bestätigte hochladen</button>
+          <button id="ghSession" class="btn" type="button">Sitzung hochladen</button>
+          <button id="ghForget" class="btn" type="button">Token löschen</button>
+        </div>
+        <p id="ghStatus" class="hint" aria-live="polite"></p>
+      </form>
     </section>
 
     <details class="card">
@@ -218,10 +240,10 @@
   </main>
   </div>
 
-  <script src="engine.js?v=0.12"></script>
-  <script src="sim.js?v=0.12"></script>
-  <script src="viz.js?v=0.12"></script>
-  <script src="app.js?v=0.12"></script>
-  <script src="game.js?v=0.12"></script>
+  <script src="engine.js?v=0.13"></script>
+  <script src="sim.js?v=0.13"></script>
+  <script src="viz.js?v=0.13"></script>
+  <script src="app.js?v=0.13"></script>
+  <script src="game.js?v=0.13"></script>
 </body>
 </html>

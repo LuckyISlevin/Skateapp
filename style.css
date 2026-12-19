@@ -67,7 +67,7 @@ canvas { width: 100%; height: 180px; background: var(--bg); border-radius: 8px; 
 .history li { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .history small { color: var(--muted); }
 
-select, input[type="number"] {
+select, input[type="number"], input[type="text"], input[type="password"] {
   font: inherit; color: var(--text); background: var(--bg); border: 1px solid #3d4652; border-radius: 8px; padding: 8px; min-height: 44px;
 }
 input[type="number"] { width: 6em; }
@@ -121,3 +121,5 @@ input[type="number"] { width: 6em; }
 .seg input:focus-visible + span { outline: 3px solid #74c0fc; outline-offset: 1px; }
 
 .sub { font-size: .95rem; margin: 16px 0 0; color: var(--muted); }
+input[type="text"], input[type="password"] { flex: 1; min-width: 12em; }
+.settings .check { flex-wrap: nowrap; }

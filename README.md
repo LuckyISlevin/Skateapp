@@ -3,11 +3,21 @@
 Vanilla JS, keine Abhängigkeiten, kein Build.
 
 ## Ansichten
-- **Spiel** (Standard, `index.html`): Skateboard in der Draufsicht. Nach jedem Wurf spielt das Board den gemessenen Wurf in Zeitlupe nach.
+- **Spiel** (Standard, `index.html`): realistisches Skateboard (Kicktails, Concave, Achsen, Rollen, Griptape) perspektivisch von schräg oben. Nach jedem Wurf spielt das Board den gemessenen Wurf in Zeitlupe nach. Die Restabweichung zwischen gemessener End-Lage und erkanntem Trick wird über den Wurf verteilt herausgedreht, damit das Board nicht über- oder zurückdreht. Nach Shove-its bleibt das Board gedreht stehen, nach einem Bail dreht es sich zurück auf die Rollen.
   - *Freestyle*: jeder gelandete Trick gibt Punkte, Serie gibt Multiplikator (×2 ab 3, ×3 ab 6 …, max ×5), unsauber = halbe Punkte, Grip unten / halbe Drehung = Bail.
   - *Trick-Leiter*: 16 Level von Ollie bis Laser Flip. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
   - Ohne Sensoren (Desktop) erscheint „Sim-Wurf“.
 - **Dev-Ansicht** (`index.html#dev`): die bisherige Oberfläche mit Live-Graph, Kalibrierung, Trickliste, Export, Simulator und Einstellungen. Kalibrierung und Stance gelten für beide Ansichten.
+
+## Web-App (Homescreen)
+In Safari **Teilen → Zum Home-Bildschirm**: startet im Vollbild ohne Browserleiste (`manifest.webmanifest`, Icons in `icons/`).
+`sw.js` cached die App (Netz zuerst, offline die zuletzt geladene Version). Bei Änderungen `CACHE` in `sw.js` und `?v=` hochzählen.
+
+## GitHub-Logs
+Dev-Ansicht → Verlauf → „GitHub-Logs“: Fine-grained Token (nur dieses Repo, *Contents: Read and write*) eintragen.
+Bestätigte Würfe + Kalibrierung gehen per GitHub-API als JSON nach `logs/<datum>/…` im Branch `logs` (wird bei Bedarf von main abgezweigt).
+Automatisch nach jedem Bestätigen oder per Button, offline Bestätigtes wird beim nächsten Start nachgereicht.
+Der Token liegt nur im localStorage (`flipphone.github.v1`), nicht in den Settings und in keinem Export.
 
 ## Dateien
 - `index.html`, `style.css` – UI (Dev-Ansicht), `game.css`, `game.js` – Spiel-Ansicht

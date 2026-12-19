@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.12';
+  const VERSION = '0.13';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -517,16 +517,20 @@
     confirmed.push(slim(th));
     saveConfirmed();
     renderConfirmed();
+    if (gh.auto && gh.token) { clearTimeout(ghAutoT); ghAutoT = setTimeout(() => ghUploadConfirmed(true), 1500); }
   }
-  $('dlConfirmed').addEventListener('click', () => {
-    if (!confirmed.length) return;
+  function confirmedPayload(throws) {
     const calibration = {
       appVersion: VERSION, stance: settings.stance, flipSign: settings.flipSign, shoveSign: settings.shoveSign,
       axisMap: settings.axisMap, axisCal: settings.axisCal, isWebKitMotion
     };
     const thresholds = {};
     Object.keys(DEFAULTS).forEach((k) => { if (k !== 'flipSign' && k !== 'shoveSign') thresholds[k] = settings[k]; });
-    download(`bestaetigt-${stamp()}.json`, { exportedAt: new Date().toISOString(), calibration, thresholds, throws: confirmed });
+    return { exportedAt: new Date().toISOString(), calibration, thresholds, throws };
+  }
+  $('dlConfirmed').addEventListener('click', () => {
+    if (!confirmed.length) return;
+    download(`bestaetigt-${stamp()}.json`, confirmedPayload(confirmed));
   });
   $('clearConfirmed').addEventListener('click', () => {
     if ($('clearConfirmed').dataset.armed !== '1') {
@@ -539,6 +543,98 @@
     $('clearConfirmed').dataset.armed = ''; $('clearConfirmed').textContent = 'Bestätigte löschen';
   });
   renderConfirmed();
+
+  // --- GitHub-Logs: bestätigte Würfe per API in einen eigenen Branch --------------------------
+  // Token liegt in einem eigenen localStorage-Schlüssel, damit er nie in settings / Exporten landet.
+  const GH_KEY = 'flipphone.github.v1';
+  const gh = Object.assign({ token: '', repo: 'LuckyISlevin/Skateapp', branch: 'logs', auto: true },
+    (() => { try { return JSON.parse(localStorage.getItem(GH_KEY) || '{}'); } catch (_) { return {}; } })());
+  const ghSave = () => { try { localStorage.setItem(GH_KEY, JSON.stringify(gh)); } catch (_) { /* voll */ } };
+  let ghAutoT = 0, ghBusy = false;
+  const ghForm = $('ghForm');
+  function ghFill() {
+    ghForm.elements.token.value = gh.token;
+    ghForm.elements.repo.value = gh.repo;
+    ghForm.elements.branch.value = gh.branch;
+    ghForm.elements.auto.checked = !!gh.auto;
+    const pending = confirmed.filter((t) => !t.uploadedAt).length;
+    $('ghUpload').textContent = pending ? `Bestätigte hochladen (${pending})` : 'Bestätigte hochladen';
+  }
+  ghForm.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el.name) return;
+    gh[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim();
+    ghSave();
+  });
+  ghForm.addEventListener('submit', (e) => e.preventDefault());
+  const ghStatus = (msg) => { $('ghStatus').textContent = msg; };
+
+  async function ghApi(path, opts = {}) {
+    const res = await fetch(`https://api.github.com/repos/${gh.repo}${path}`, Object.assign({}, opts, {
+      headers: { Authorization: `Bearer ${gh.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }
+    }));
+    let body = null;
+    try { body = await res.json(); } catch (_) { /* leer */ }
+    if (!res.ok) {
+      const why = res.status === 401 ? 'Token ungültig oder abgelaufen'
+        : res.status === 403 || res.status === 404 ? 'kein Zugriff (Repo-Name prüfen, Token braucht „Contents: Read and write“ für dieses Repo)'
+        : res.status === 422 ? 'GitHub hat die Anfrage abgelehnt' : `HTTP ${res.status}`;
+      const err = new Error(why); err.status = res.status; err.body = body; throw err;
+    }
+    return body;
+  }
+  async function ghEnsureBranch() {
+    try { await ghApi(`/git/ref/heads/${encodeURIComponent(gh.branch)}`); return; } catch (err) { if (err.status !== 404) throw err; }
+    const repo = await ghApi('');
+    const base = await ghApi(`/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
+    await ghApi('/git/refs', { method: 'POST', body: JSON.stringify({ ref: `refs/heads/${gh.branch}`, sha: base.object.sha }) });
+  }
+  function b64(str) { // UTF-8 -> Base64, in Stücken (große JSONs)
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  async function ghPut(name, data, message) {
+    const day = new Date().toISOString().slice(0, 10);
+    const path = `logs/${day}/${name}`;
+    await ghApi(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message, branch: gh.branch, content: b64(JSON.stringify(data, null, 1)) }) });
+    return path;
+  }
+  async function ghRun(label, job) {
+    if (ghBusy) return;
+    if (!gh.token) { ghStatus('Erst einen Token eintragen.'); return; }
+    if (!/^[\w.-]+\/[\w.-]+$/.test(gh.repo)) { ghStatus('Repo bitte als Besitzer/Name angeben.'); return; }
+    ghBusy = true;
+    ghStatus(`${label} …`);
+    try { await ghEnsureBranch(); ghStatus(await job()); }
+    catch (err) { ghStatus(`${label} fehlgeschlagen: ${err.message === 'Failed to fetch' ? 'keine Verbindung, später nochmal' : err.message}.`); }
+    finally { ghBusy = false; ghFill(); }
+  }
+  function ghUploadConfirmed(auto) {
+    const pending = confirmed.filter((t) => !t.uploadedAt);
+    if (!pending.length) { if (!auto) ghStatus('Alle bestätigten Würfe sind schon hochgeladen.'); return; }
+    return ghRun('Hochladen', async () => {
+      const path = await ghPut(`bestaetigt-${stamp()}.json`, confirmedPayload(pending), `Logs: ${pending.length} bestätigte Würfe (${settings.stance})`);
+      const at = new Date().toISOString();
+      pending.forEach((t) => { t.uploadedAt = at; });
+      saveConfirmed();
+      return `${pending.length} Würfe hochgeladen (Branch ${gh.branch}, ${path})`;
+    });
+  }
+  $('ghUpload').addEventListener('click', () => ghUploadConfirmed(false));
+  $('ghSession').addEventListener('click', () => {
+    const real = history.filter((t) => !t.simulated);
+    if (!real.length) { ghStatus('Noch keine echten Würfe in dieser Sitzung.'); return; }
+    ghRun('Hochladen', async () => {
+      const path = await ghPut(`session-${stamp()}.json`, { settings, throws: real }, `Logs: Sitzung mit ${real.length} Würfen`);
+      return `Sitzung hochgeladen (Branch ${gh.branch}, ${path})`;
+    });
+  });
+  $('ghForget').addEventListener('click', () => { gh.token = ''; ghSave(); ghFill(); ghStatus('Token gelöscht.'); });
+  ghFill();
+  // Liegen gebliebene Würfe (z. B. offline bestätigt) beim Start nachreichen
+  if (gh.auto && gh.token && confirmed.some((t) => !t.uploadedAt)) setTimeout(() => ghUploadConfirmed(true), 3000);
 
   $('dlLast').addEventListener('click', () => lastThrow && download(`wurf-${stamp()}.json`, lastThrow));
   $('dlAll').addEventListener('click', () => history.length && download(`session-${stamp()}.json`, { settings, throws: history }));
