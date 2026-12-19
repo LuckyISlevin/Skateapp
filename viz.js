@@ -176,89 +176,156 @@
   }
   function stop(canvas) { anims.delete(canvas); }
 
-  // --- Draufsicht (Spiel): Kamera fast senkrecht von oben, Nose zeigt nach oben ---------------
-  // Höhe wirkt als Zoom (näher an der Kamera) plus Schattenversatz. Mit Achsen und Rollen.
-  const TD_CAM = nrm([0, -0.3, 1]);
-  const TD_RIGHT = [1, 0, 0];
-  const TD_UP = cross(TD_CAM, TD_RIGHT);
-  const TD_LIGHT = nrm([-0.35, 0.45, 0.85]);
-  function box(c, h, kind) {
-    const [x, y, z] = c, [a, b, d] = h;
-    const P = (sx, sy, sz) => [x + sx * a, y + sy * b, z + sz * d];
-    return {
-      center: c, kind, faces: [
-        { n: [0, 0, 1], pts: [P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)] },
-        { n: [0, 0, -1], pts: [P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), P(1, -1, -1)] },
-        { n: [1, 0, 0], pts: [P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), P(1, -1, 1)] },
-        { n: [-1, 0, 0], pts: [P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1)] },
-        { n: [0, 1, 0], pts: [P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1)] },
-        { n: [0, -1, 0], pts: [P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1)] }
-      ]
-    };
-  }
-  const TRUCK_Y = 0.56;
-  const PARTS = [{ center: [0, 0, 0], kind: 'deck', faces: FACES }];
-  [TRUCK_Y, -TRUCK_Y].forEach((y) => {
-    PARTS.push(box([0, y, -T - 0.035], [0.08, 0.07, 0.035], 'truck'));      // Grundplatte
-    PARTS.push(box([0, y, -T - 0.11], [0.3, 0.035, 0.035], 'truck'));       // Achse
-    [-1, 1].forEach((sx) => PARTS.push(box([sx * 0.34, y, -T - 0.11], [0.06, 0.085, 0.085], 'wheel')));
-  });
-  const TD_COLORS = { top: [50, 54, 61], bottom: [255, 92, 41], side: [214, 168, 112], truck: [168, 176, 186], wheel: [240, 233, 214] };
-
-  function topDown(ctx, pose, cx, cy, scale, height, opt = {}) {
-    const k = 1 + 0.4 * height;
-    const lift = scale * 0.12 * height;
-    const proj = (v) => { const d = pose(v); return [cx + scale * k * dot(d, TD_RIGHT), cy - lift - scale * k * dot(d, TD_UP)]; };
-    ctx.save();
-    // Schatten: Deck-Umriss auf den Boden geworfen, wandert mit der Höhe nach rechts unten
-    const off = scale * (0.08 + 0.55 * height);
-    ctx.globalAlpha = (opt.alpha ?? 1) * Math.max(0.12, 0.38 - 0.18 * height);
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    OUT.forEach((p, i) => {
-      const d = pose([p[0], p[1], 0]);
-      const sx = cx + off + scale * d[0], sy = cy + off * 0.8 - scale * d[1];
-      i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy);
-    });
-    ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = opt.alpha ?? 1;
-    ctx.lineJoin = 'round';
-    // Reihenfolge: Deck verdeckt das Fahrwerk, solange der Grip zur Kamera zeigt, sonst umgekehrt
-    const under = PARTS.slice(1).map((pt) => ({ pt, depth: dot(pose(pt.center), TD_CAM) })).sort((a, b) => a.depth - b.depth);
-    const deck = { pt: PARTS[0] };
-    const parts = dot(pose([0, 0, 1]), TD_CAM) > 0 ? under.concat(deck) : [deck].concat(under);
-    for (const { pt } of parts) {
-      for (const f of pt.faces) {
-        const n = pose(f.n);
-        if (dot(n, TD_CAM) <= 0.001) continue;
-        const kind = pt.kind === 'deck' ? f.kind : pt.kind;
-        const shade = 0.5 + 0.5 * Math.max(0, dot(n, TD_LIGHT));
-        const c = TD_COLORS[kind].map((x) => Math.round(x * shade));
-        ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-        ctx.beginPath();
-        f.pts.forEach((p, i) => { const s2 = proj(p); i ? ctx.lineTo(s2[0], s2[1]) : ctx.moveTo(s2[0], s2[1]); });
-        ctx.closePath();
-        ctx.fill();
-        if (pt.kind === 'deck' && f.kind !== 'side') {
-          ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 1.2; ctx.stroke();
-          const z = f.kind === 'top' ? T : -T;
-          // Deko: Nose-Punkt oben, Streifen unten – zeigt Shove- und Flip-Drehung
-          if (f.kind === 'top') {
-            ctx.fillStyle = opt.accent || '#ffd43b';
-            poly(ctx, proj, [[-0.1, L * 0.72, z], [0.1, L * 0.72, z], [0, L * 0.9, z]]);
-          } else {
-            ctx.fillStyle = '#fff3bf';
-            poly(ctx, proj, [[-W * 0.9, 0.12, z], [W * 0.9, 0.12, z], [W * 0.9, -0.12, z], [-W * 0.9, -0.12, z]]);
-          }
-        }
+  // --- Draufsicht (Spiel): realistisches Board, perspektivisch von schräg oben ------------------
+  // Maße in Board-Einheiten: 1 = 40 cm. Deck 81 × 20 cm, Kicktails, leichtes Concave,
+  // Achsen mit Bushings, runde 54-mm-Rollen, Schrauben auf dem Griptape.
+  const RD = (() => {
+    const L2 = 1.0, WH = 0.254, TH = 0.015;              // halbe Länge, halbe Breite, halbe Dicke
+    const KICK0 = 0.6, KICKH = 0.15;                     // Kick beginnt bei |y| = 0.6, Nose-Spitze 6 cm höher
+    const kick = (y) => { const u = (Math.abs(y) - KICK0) / (L2 - KICK0); return u > 0 ? KICKH * Math.pow(u, 1.6) : 0; };
+    const conc = (xn) => 0.012 * xn * xn;                // Concave: Ränder 5 mm höher
+    const width = (y) => { const a = Math.abs(y), c = L2 - WH; return a <= c ? WH : Math.sqrt(Math.max(0, WH * WH - (a - c) * (a - c))); };
+    // Querschnitte: dicht an den runden Enden und im Kick
+    const ys = new Set();
+    for (let i = 0; i <= 8; i++) { const a = (Math.PI / 2) * (i / 8); const y = (L2 - WH) + WH * Math.sin(a); ys.add(+y.toFixed(4)); ys.add(-(+y.toFixed(4))); }
+    for (let y = -0.74; y <= 0.741; y += 0.07) ys.add(+y.toFixed(4));
+    const Y = [...ys].sort((a, b) => a - b);
+    const XN = [-1, -0.55, 0, 0.55, 1];
+    const zTop = (xn, y) => kick(y) + conc(xn) + TH;
+    const zBot = (xn, y) => kick(y) + conc(xn) - TH;
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const faces = [];
+    function face(pts, kind, ref, extra) {
+      let n = nrm(cross(sub(pts[1], pts[0]), sub(pts[pts.length - 1], pts[0])));
+      if (!isFinite(n[0]) || Math.hypot(n[0], n[1], n[2]) < 0.5) n = nrm(cross(sub(pts[2], pts[1]), sub(pts[0], pts[1])));
+      if (dot(n, ref) < 0) n = [-n[0], -n[1], -n[2]];
+      const c = pts.reduce((s, p) => [s[0] + p[0] / pts.length, s[1] + p[1] / pts.length, s[2] + p[2] / pts.length], [0, 0, 0]);
+      faces.push(Object.assign({ pts, n, c, kind }, extra));
+    }
+    for (let i = 0; i < Y.length - 1; i++) {
+      const y0 = Y[i], y1 = Y[i + 1], w0 = width(y0), w1 = width(y1), ym = (y0 + y1) / 2;
+      const kindB = Math.abs(ym) < 0.16 ? 'gfx2' : Math.abs(ym) > 0.8 ? 'gfx3' : 'gfx1';
+      for (let j = 0; j < XN.length - 1; j++) {
+        const a = XN[j], b = XN[j + 1];
+        face([[a * w0, y0, zTop(a, y0)], [b * w0, y0, zTop(b, y0)], [b * w1, y1, zTop(b, y1)], [a * w1, y1, zTop(a, y1)]], 'grip', [0, 0, 1]);
+        face([[a * w0, y0, zBot(a, y0)], [a * w1, y1, zBot(a, y1)], [b * w1, y1, zBot(b, y1)], [b * w0, y0, zBot(b, y0)]], kindB, [0, 0, -1]);
+      }
+      for (const s of [-1, 1]) {
+        face([[s * w0, y0, zTop(1, y0)], [s * w1, y1, zTop(1, y1)], [s * w1, y1, zBot(1, y1)], [s * w0, y0, zBot(1, y0)]], 'wood', [s, Math.sign(ym) * (w0 < WH ? 1 : 0), 0]);
       }
     }
-    ctx.restore();
+    // Nose-Markierung auf dem Griptape (dezent, damit man Shove-Drehungen sieht)
+    face([[-0.06, 0.66, kick(0.66) + TH + 0.003], [0.06, 0.66, kick(0.66) + TH + 0.003], [0, 0.78, kick(0.78) + TH + 0.003]], 'mark', [0, -0.3, 1], { decal: true });
+    // Fahrwerk
+    const TRUCK = 0.46, AXZ = -0.135, WR = 0.0675, WW = 0.04, WX = 0.226;
+    function box(cx, cy, cz, hx, hy, hz, kind) {
+      const P = (sx, sy, sz) => [cx + sx * hx, cy + sy * hy, cz + sz * hz];
+      face([P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)], kind, [0, 0, 1]);
+      face([P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), P(1, -1, -1)], kind, [0, 0, -1]);
+      face([P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), P(1, -1, 1)], kind, [1, 0, 0]);
+      face([P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1)], kind, [-1, 0, 0]);
+      face([P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1)], kind, [0, 1, 0]);
+      face([P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1)], kind, [0, -1, 0]);
+    }
+    function wheel(cx, cy) {
+      const n = 14, ring = (x) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [x, cy + WR * Math.cos(a), AXZ + WR * Math.sin(a)]; });
+      const r0 = ring(cx - WW), r1 = ring(cx + WW);
+      for (let k = 0; k < n; k++) {
+        const k2 = (k + 1) % n, a = ((k + 0.5) / n) * Math.PI * 2;
+        face([r0[k], r0[k2], r1[k2], r1[k]], 'wheel', [0, Math.cos(a), Math.sin(a)]);
+      }
+      face(r1.slice(), 'wheelcap', [1, 0, 0]);
+      face(r0.slice().reverse(), 'wheelcap', [-1, 0, 0]);
+    }
+    for (const ty of [TRUCK, -TRUCK]) {
+      const sgn = Math.sign(ty);
+      box(0, ty, -TH - 0.012, 0.05, 0.065, 0.012, 'base');                 // Grundplatte
+      box(0, ty - sgn * 0.02, -TH - 0.045, 0.028, 0.028, 0.022, 'bush');   // Bushing / Kingpin
+      box(0, ty, AXZ + 0.012, 0.17, 0.028, 0.03, 'hanger');                // Hanger
+      box(0, ty, AXZ, 0.25, 0.007, 0.007, 'axle');                         // Achse
+      wheel(WX, ty); wheel(-WX, ty);
+      for (const bx of [-0.035, 0.035]) for (const by of [-0.04, 0.04]) {   // Schrauben
+        const x = bx, y = ty + by, z = TH + 0.002;
+        face([[x - 0.009, y - 0.009, z], [x + 0.009, y - 0.009, z], [x + 0.009, y + 0.009, z], [x - 0.009, y + 0.009, z]], 'bolt', [0, 0, 1], { decal: true });
+      }
+    }
+    // Umriss fürs Schattenwerfen (Deck-Mitte)
+    const outline = [];
+    Y.forEach((y) => outline.push([width(y), y, kick(y)]));
+    Y.slice().reverse().forEach((y) => outline.push([-width(y), y, kick(y)]));
+    return { faces, outline, ground: -(AXZ - WR) };
+  })();
+  const RD_COLORS = {
+    grip: [44, 46, 50], mark: [200, 162, 60], wood: [214, 176, 122],
+    gfx1: [226, 74, 38], gfx2: [248, 236, 205], gfx3: [40, 96, 160],
+    base: [150, 156, 164], bush: [230, 160, 40], hanger: [184, 190, 198], axle: [120, 124, 130],
+    wheel: [242, 236, 220], wheelcap: [222, 214, 196], bolt: [18, 18, 20]
+  };
+  const PV_CAM = nrm([0, -0.42, 1]);        // Blickrichtung: von schräg hinter dem Tail
+  const PV_RIGHT = [1, 0, 0];
+  const PV_UP = cross(PV_CAM, PV_RIGHT);
+  const PV_DIST = 5.5;
+  const PV_POS = [PV_CAM[0] * PV_DIST, PV_CAM[1] * PV_DIST, PV_CAM[2] * PV_DIST];
+  const SUN = nrm([-0.45, 0.35, 1]);        // Licht von links oben
+  let gripPattern = null;
+  function makeGrip(ctx) {
+    if (gripPattern !== null || typeof document === 'undefined') return gripPattern;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    for (let i = 0; i < 700; i++) {
+      const v = Math.random() < 0.5 ? 0 : 255;
+      g.fillStyle = `rgba(${v},${v},${v},${0.05 + Math.random() * 0.12})`;
+      g.fillRect(Math.random() * 64, Math.random() * 64, 1, 1);
+    }
+    gripPattern = ctx.createPattern(c, 'repeat');
+    return gripPattern;
   }
-  function poly(ctx, proj, pts) {
+
+  /** pose: Körper-Vektor -> Welt (Rotation um die Board-Mitte). height: 0 = steht auf den Rollen. */
+  function topDown(ctx, pose, cx, cy, scale, height) {
+    const lift = RD.ground + Math.max(0, height) * 1.1;
+    const world = (v) => { const d = pose(v); return [d[0], d[1], d[2] + lift]; };
+    const proj = (p) => {
+      const depth = PV_DIST - dot(p, PV_CAM);
+      const k = scale * PV_DIST / depth;
+      return [cx + k * dot(p, PV_RIGHT), cy - k * (dot(p, PV_UP) - RD.ground * PV_UP[2])];
+    };
+    ctx.save();
+    // Schatten aufs Pflaster (z = 0)
+    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.14, 0.34 - 0.12 * height)})`;
     ctx.beginPath();
-    pts.forEach((p, i) => { const s2 = proj(p); i ? ctx.lineTo(s2[0], s2[1]) : ctx.moveTo(s2[0], s2[1]); });
+    RD.outline.forEach((v, i) => {
+      const p = world(v);
+      const s = proj([p[0] - SUN[0] * p[2] / SUN[2], p[1] - SUN[1] * p[2] / SUN[2], 0]);
+      i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]);
+    });
     ctx.closePath(); ctx.fill();
+    // Flächen: Rückseiten weg, dann von hinten nach vorne malen
+    const vis = [];
+    for (const f of RD.faces) {
+      const c = world(f.c);
+      const n = pose(f.n);
+      const toCam = [PV_POS[0] - c[0], PV_POS[1] - c[1], PV_POS[2] - c[2]];
+      if (dot(n, toCam) <= 0) continue;
+      vis.push({ f, n, d: dot(toCam, toCam) - (f.decal ? 0.5 : 0) }); // Aufkleber/Schrauben vor dem Deck
+    }
+    vis.sort((a, b) => b.d - a.d);
+    const grip = makeGrip(ctx);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 0.7;
+    for (const { f, n } of vis) {
+      const base = RD_COLORS[f.kind];
+      const lam = Math.max(0, dot(n, SUN));
+      const shade = 0.42 + 0.58 * lam;
+      const col = `rgb(${Math.round(base[0] * shade)},${Math.round(base[1] * shade)},${Math.round(base[2] * shade)})`;
+      ctx.beginPath();
+      f.pts.forEach((p, i) => { const s = proj(world(p)); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); });
+      ctx.closePath();
+      ctx.fillStyle = col; ctx.strokeStyle = col;
+      ctx.fill(); ctx.stroke(); // Strich in Flächenfarbe gegen Haarlinien zwischen Flächen
+      if (f.kind === 'grip' && grip) { ctx.fillStyle = grip; ctx.fill(); }
+    }
+    ctx.restore();
   }
 
   root.BoardViz = { trickPose, strobe, frame, animate, stop, topDown };

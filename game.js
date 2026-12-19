@@ -155,6 +155,38 @@
     demo();
   }
 
+  // --- Lage des Boards als Rotationsmatrix ------------------------------------------------
+  // rest = Lage zwischen den Tricks (nach einem Shove-it zeigt die Nose eben nach hinten).
+  const M3 = {
+    I: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    of: (pose) => { const c = [pose([1, 0, 0]), pose([0, 1, 0]), pose([0, 0, 1])]; return [0, 1, 2].map((i) => [c[0][i], c[1][i], c[2][i]]); },
+    mul: (a, b) => a.map((r) => [0, 1, 2].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j])),
+    T: (a) => [0, 1, 2].map((i) => [a[0][i], a[1][i], a[2][i]]),
+    pose: (m) => (v) => [m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2], m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2], m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]],
+    rot(ax, a) { // Rodrigues
+      const [x, y, z] = ax, c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+      return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
+    },
+    axisAngle(r) {
+      const ang = Math.acos(Math.max(-1, Math.min(1, (r[0][0] + r[1][1] + r[2][2] - 1) / 2)));
+      if (ang < 1e-4) return { ax: [0, 0, 1], ang: 0 };
+      if (Math.PI - ang < 1e-3) { // 180°: Achse aus der Diagonale
+        const d = [0, 1, 2].map((i) => Math.sqrt(Math.max(0, (r[i][i] + 1) / 2)));
+        const k = d.indexOf(Math.max(...d));
+        const ax = [0, 1, 2].map((i) => (i === k ? d[k] : r[k][i] / (2 * d[k])));
+        return { ax, ang };
+      }
+      const s2 = 2 * Math.sin(ang);
+      return { ax: [(r[2][1] - r[1][2]) / s2, (r[0][2] - r[2][0]) / s2, (r[1][0] - r[0][1]) / s2], ang };
+    },
+    yaw(m) { // nur die Drehung um die Hochachse, auf 180° gerundet (Board steht wieder auf den Rollen)
+      const a = Math.atan2(-m[0][1], m[1][1]);
+      return M3.rot([0, 0, 1], Math.round(a / Math.PI) * Math.PI);
+    }
+  };
+  let rest = M3.I;
+  const smooth = (u) => u * u * (3 - 2 * u);
+
   // Board macht den Ziel-Trick vor (Soll-Rotation in Sensor-Richtung, wie in der Dev-Ansicht)
   function demo() {
     if (mode !== 'ladder') return;
@@ -162,11 +194,15 @@
     const rot = A.sollRot(t);
     setBanner('Schau zu', t.name, `${trickPoints(t)} Punkte`, 'info');
     setStatus('demo');
+    const rest0 = rest;
     playAnim({
       kind: 'demo', dur: 2300,
-      poseAt: (p) => Viz.trickPose(rot, trickPhase(p)),
+      poseAt: (p) => M3.pose(M3.mul(rest0, M3.of(Viz.trickPose(rot, trickPhase(p))))),
       height: (p) => Math.sin(Math.PI * trickPhase(p)) * 0.9,
-      onEnd: () => { setStatus('ready'); setBanner('Dein Zug', t.name, 'Jetzt werfen', 'info'); }
+      onEnd: () => {
+        rest = M3.yaw(M3.mul(rest0, M3.of(Viz.trickPose(rot, 1))));
+        setStatus('ready'); setBanner('Dein Zug', t.name, 'Jetzt werfen', 'info');
+      }
     });
   }
   // 0–15 %: rollt an, 15–80 %: Trick, danach gelandet
@@ -187,7 +223,7 @@
     if (screen !== 'play' || $('gameView').hidden) return;
     if (type === 'takeoff') {
       airborne = true;
-      if (anim && anim.kind === 'demo') anim = null; // Vormachen abbrechen, sobald geworfen wird
+      if (anim && anim.kind === 'demo') { anim = null; rest = M3.I; } // Vormachen abbrechen, sobald geworfen wird
       setStatus('air');
     } else if (type === 'state') {
       if (data !== 'air' && airborne && data === 'ready') { airborne = false; if (!anim) setStatus('ready'); }
@@ -209,23 +245,60 @@
     replay(th, () => reveal(th));
   }
 
-  // Gemessenen Wurf in Zeitlupe nachspielen
+  // Gemessenen Wurf in Zeitlupe nachspielen.
+  // Die gemessene Lage am Ende weicht immer etwas vom erkannten Trick ab (Fangen, Integrationsfehler).
+  // Diese Abweichung wird über den ganzen Wurf verteilt herausgedreht, damit das Board exakt in der
+  // Lage des erkannten Tricks landet statt am Ende über- oder zurückzudrehen.
   function replay(th, onEnd) {
-    if (anim && anim.kind === 'replay' && anim.onEnd) anim.onEnd(); // laufende Auswertung nicht verlieren
-    let poseAt = A.istPoseAt(th);
+    // laufende Auswertung / Zurückdrehen sofort abschließen, damit Punkte und Lage stimmen
+    while (anim && anim.kind !== 'demo') { const a = anim; anim = null; if (a.onEnd) a.onEnd(); }
+    if (!th.gameRest0) th.gameRest0 = rest;
+    const rest0 = th.gameRest0;
+    const r = th.result;
+    const ideal = M3.of(Viz.trickPose({ flip: r.flipN * 180, shove: r.shoveN * 180, imp: r.impN * 180 }, 1));
+    let meas = A.istPoseAt(th);
     let span = th.samples.length > 1 ? th.samples[th.samples.length - 1].t - th.samples[0].t : th.airMs;
-    if (!poseAt) { // Fallback: idealer Trick aus dem Ergebnis
-      const r = th.result, fs = A.settings.flipSign, ss = A.settings.shoveSign;
-      poseAt = (p) => Viz.trickPose({ flip: r.flipN * 180 * fs, shove: r.shoveN * 180 * ss, imp: r.impN * 180 }, p);
+    let corr = { ax: [0, 0, 1], ang: 0 };
+    if (meas) {
+      const end = M3.of(meas(1));
+      corr = M3.axisAngle(M3.mul(ideal, M3.T(end)));
+    } else { // Fallback: idealer Trick aus dem Ergebnis
+      const fs = A.settings.flipSign, ss = A.settings.shoveSign;
+      meas = (p) => Viz.trickPose({ flip: r.flipN * 180 * fs, shove: r.shoveN * 180 * ss, imp: r.impN * 180 }, p);
       span = th.airMs || 500;
     }
+    const poseAt = (p) => {
+      const m = M3.of(meas(p));
+      const c = corr.ang ? M3.rot(corr.ax, corr.ang * smooth(p)) : M3.I;
+      return M3.pose(M3.mul(rest0, M3.mul(c, m)));
+    };
+    const endRest = M3.mul(rest0, ideal);
     setStatus('replay');
-    if (!onEnd) setBanner('Replay', th.result.name, '', 'info');
+    if (!onEnd) setBanner('Replay', r.name, '', 'info');
     else setBanner('', '', '', '');
     playAnim({
       kind: 'replay', dur: Math.max(1500, Math.min(3200, span * 2.4)),
       poseAt, height: (p) => Math.sin(Math.PI * p) * 1.0,
-      onEnd: () => { setStatus('ready'); if (onEnd) onEnd(); }
+      onEnd: () => {
+        rest = endRest;
+        setStatus('ready');
+        if (onEnd) onEnd();
+        else settle();
+      }
+    });
+  }
+
+  // Nach einem Bail (Grip unten) dreht sich das Board kurz zurück auf die Rollen
+  function settle() {
+    const target = M3.yaw(rest);
+    const d = M3.axisAngle(M3.mul(target, M3.T(rest)));
+    if (d.ang < 0.01) { rest = target; return; }
+    const from = rest;
+    playAnim({
+      kind: 'settle', dur: 650,
+      poseAt: (p) => M3.pose(M3.mul(M3.rot(d.ax, d.ang * smooth(p)), from)),
+      height: (p) => Math.sin(Math.PI * p) * 0.35,
+      onEnd: () => { rest = target; }
     });
   }
 
@@ -233,6 +306,7 @@
     const j = judge(th);
     const name = th.result.name;
     dust();
+    settle();
     if (j.bail) {
       streak = 0; renderCombo();
       setBanner('Bail!', name, 'Grip unten oder halbe Drehung – nochmal', 'bail');
@@ -346,7 +420,6 @@
   let W = 0, H = 0, raf = 0, last = 0, scroll = 0, pattern = null;
   let anim = null, shakeUntil = 0;
   const particles = [];
-  const IDENT = (v) => v;
   const TILE = 200;
 
   function resize() {
@@ -392,15 +465,15 @@
     for (let i = 0; i < 22; i++) {
       const side = i % 2 ? 1 : -1, end = i % 4 < 2 ? 1 : -1;
       particles.push({
-        x: W / 2 + side * scale * 0.35, y: boardY() - end * scale * 0.5,
+        x: W / 2 + side * scale * 0.24, y: boardY() - end * scale * 0.46,
         vx: side * (40 + Math.random() * 120), vy: (Math.random() - 0.5) * 160,
         r: 6 + Math.random() * 10, life: 0, max: 450 + Math.random() * 350
       });
     }
   }
 
-  const boardScale = () => Math.min(W * 0.3, H * 0.14);
-  const boardY = () => H * 0.46;
+  const boardScale = () => Math.min(W * 0.46, H * 0.23);
+  const boardY = () => H * 0.44;
 
   function loop(now) {
     raf = requestAnimationFrame(loop);
@@ -427,14 +500,14 @@
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
 
     // Board
-    let pose = IDENT, h = reduced ? 0 : 0.015 * Math.sin(now / 260);
+    let pose = M3.pose(rest), h = reduced ? 0 : 0.015 * Math.sin(now / 260);
     if (anim) {
       const p = (now - anim.start) / anim.dur;
       if (p >= 1) {
         const a = anim; anim = null;
         if (a.onEnd) a.onEnd();
       } else {
-        pose = anim.poseAt(Math.max(0, p)) || IDENT;
+        pose = anim.poseAt(Math.max(0, p)) || pose;
         h = anim.height(p);
       }
     } else if (airborne) {
@@ -453,6 +526,14 @@
       ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1 + k * 1.5), 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+  }
+
+  // --- Web-App: Service Worker und Installations-Hinweis ----------------------------------------
+  const standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  $('gInstall').hidden = standalone || !isIOS;
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Modus weiter */ });
   }
 
   // --- Start ------------------------------------------------------------------------------------

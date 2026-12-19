@@ -119,3 +119,6 @@ body.is-game { padding: 0; max-width: none; overflow: hidden; overscroll-behavio
   .g-banner.pop .g-banner-main, .g-banner.pop .g-banner-top { animation: none; }
   .g-btn { transition: none; }
 }
+
+.g-install { margin: 0; max-width: 24em; font-size: .85rem; background: rgba(0,0,0,.65); border-radius: 12px; padding: 8px 12px; }
+.g-install[hidden] { display: none; }
