@@ -2,12 +2,19 @@
 
 Vanilla JS, keine Abhängigkeiten, kein Build.
 
+## Ansichten
+- **Spiel** (Standard, `index.html`): Skateboard in der Draufsicht. Nach jedem Wurf spielt das Board den gemessenen Wurf in Zeitlupe nach.
+  - *Freestyle*: jeder gelandete Trick gibt Punkte, Serie gibt Multiplikator (×2 ab 3, ×3 ab 6 …, max ×5), unsauber = halbe Punkte, Grip unten / halbe Drehung = Bail.
+  - *Trick-Leiter*: 16 Level von Ollie bis Laser Flip. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
+  - Ohne Sensoren (Desktop) erscheint „Sim-Wurf“.
+- **Dev-Ansicht** (`index.html#dev`): die bisherige Oberfläche mit Live-Graph, Kalibrierung, Trickliste, Export, Simulator und Einstellungen. Kalibrierung und Stance gelten für beide Ansichten.
+
 ## Dateien
-- `index.html`, `style.css` – UI
+- `index.html`, `style.css` – UI (Dev-Ansicht), `game.css`, `game.js` – Spiel-Ansicht
 - `engine.js` – Wurf-Erkennung, Rotations-Integration, Trick-Klassifikation (Browser + Node)
 - `sim.js` – synthetische Würfe zum Testen am Desktop
-- `viz.js` – 3D-Board auf Canvas: Stroboskop-Bilder pro Trick, Soll/Ist-Animation (ohne Library)
-- `app.js` – Sensor-Zugriff, Live-Graph, Kalibrierung, Export, Sprachausgabe
+- `viz.js` – 3D-Board auf Canvas: Stroboskop-Bilder pro Trick, Soll/Ist-Animation, Draufsicht mit Achsen und Rollen fürs Spiel (ohne Library)
+- `app.js` – Sensor-Zugriff, Live-Graph, Kalibrierung, Export, Sprachausgabe; stellt `window.FlipApp` (Ereignisse `takeoff`/`land`/`state`, `start`, `simulate`, Trickliste) fürs Spiel bereit
 
 ## Auf dem iPhone testen
 iOS liefert `devicemotion` nur über **HTTPS** und erst nach `DeviceMotionEvent.requestPermission()` aus einem Tap.

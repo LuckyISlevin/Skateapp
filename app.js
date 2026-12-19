@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.11';
+  const VERSION = '0.12';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -72,23 +72,29 @@
     shownState = state;
     statusEl.dataset.state = state;
     statusEl.textContent = STATUS_TEXT[state];
+    emit('state', state);
   }
+  // Schnittstelle für die Spiel-Ansicht (game.js): Ereignisse 'land' und 'state'
+  const listeners = [];
+  let devAnnounce = true;
+  function emit(type, data) { listeners.forEach((fn) => { try { fn(type, data); } catch (err) { console.error(err); } }); }
 
   // --- Sensoren -------------------------------------------------------------------
   $('startBtn').addEventListener('click', start);
 
   async function start() {
+    if (running) { unlockAudio(); return { ok: true }; }
     const hint = $('startHint');
     hint.hidden = true;
     if (!window.isSecureContext) {
       hint.textContent = 'Kein HTTPS: iOS liefert Sensordaten nur über eine sichere Verbindung.';
       hint.hidden = false;
-      return;
+      return { ok: false, msg: hint.textContent };
     }
     if (typeof DeviceMotionEvent === 'undefined') {
       hint.textContent = 'Dieser Browser unterstützt DeviceMotion nicht. Simulator unten nutzen.';
       hint.hidden = false;
-      return;
+      return { ok: false, msg: hint.textContent };
     }
     try {
       if (typeof DeviceMotionEvent.requestPermission === 'function') {
@@ -96,17 +102,18 @@
         if (res !== 'granted') {
           hint.textContent = 'Bewegungssensoren abgelehnt. In Safari: Seite neu laden und erneut erlauben.';
           hint.hidden = false;
-          return;
+          return { ok: false, msg: hint.textContent };
         }
       }
     } catch (err) {
       hint.textContent = 'Berechtigung fehlgeschlagen: ' + err.message;
       hint.hidden = false;
-      return;
+      return { ok: false, msg: hint.textContent };
     }
     unlockAudio();
     requestWakeLock();
-    if (!running) window.addEventListener('devicemotion', onMotion);
+    if (running) return { ok: true };
+    window.addEventListener('devicemotion', onMotion);
     running = true;
     $('startBtn').textContent = 'Sensoren laufen';
     $('startBtn').disabled = true;
@@ -116,8 +123,10 @@
       if (sampleCount === 0) {
         hint.textContent = 'Keine Sensordaten empfangen. Am Desktop gibt es meist keine, dann den Simulator nutzen.';
         hint.hidden = false;
+        emit('nodata');
       }
     }, 1500);
+    return { ok: true };
   }
 
   let sampleCount = 0;
@@ -145,7 +154,7 @@
 
   // --- Engine-Events -----------------------------------------------------------
   function onEngineEvent(ev) {
-    if (ev.type === 'takeoff') { chartMark(ev.t, 'start'); return; }
+    if (ev.type === 'takeoff') { chartMark(ev.t, 'start'); emit('takeoff'); return; }
     if (ev.type === 'discard') return;
     if (ev.type !== 'land') return;
     chartMark(ev.samples.length ? ev.samples[ev.samples.length - 1].t : ev.airMs, 'end');
@@ -168,6 +177,7 @@
     renderResult(lastThrow);
     renderTricks();
     renderHistory();
+    emit('land', lastThrow);
   }
 
   function deg(v) { return (v >= 0 ? '+' : '') + Math.round(v) + '°'; }
@@ -190,7 +200,7 @@
     $('dlAll').disabled = false;
     renderLastViz(t);
     renderTarget();
-    if (!announce) return;
+    if (!announce || !devAnnounce) return; // im Spiel sagt game.js den Trick erst nach dem Replay an
     if (settings.speak) say(r.name);
     beep();
   }
@@ -536,8 +546,12 @@
   // --- Simulator --------------------------------------------------------------
   let simActive = false;
   $('simBtn').addEventListener('click', () => {
-    unlockAudio();
     const [flipDeg, shoveDeg, impDeg] = $('simTrick').value.split(',').map(Number);
+    simulate(flipDeg, shoveDeg, impDeg);
+  });
+  function simulate(flipDeg, shoveDeg, impDeg) {
+    if (simActive) return false;
+    unlockAudio();
     const samples = window.TrickSim.simulateThrow({ flipDeg, shoveDeg, impDeg, airMs: Math.abs(flipDeg) > 400 ? 600 : 420, t0: 0 });
     // in Echtzeit abspielen, damit Graph und Status mitlaufen
     const base = performance.now() - samples[0].t;
@@ -554,7 +568,8 @@
       if (i < samples.length) requestAnimationFrame(step);
       else { simActive = false; $('simBtn').disabled = false; if (!running) setStatus('off'); }
     })();
-  });
+    return true;
+  }
 
   // --- Chart ------------------------------------------------------------------
   const canvas = $('chart');
@@ -629,13 +644,17 @@
       if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
     } catch (_) { /* egal */ }
   }
-  function beep() {
+  function tone(freq = 880, dur = 0.08, delay = 0, type = 'sine', vol = 0.08) {
     if (!audioCtx) return;
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.frequency.value = 880; g.gain.value = 0.08;
+    const t0 = audioCtx.currentTime + delay;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g).connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime + 0.08);
+    o.start(t0); o.stop(t0 + dur + 0.02);
   }
+  const beep = () => tone();
   function say(text) {
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
@@ -654,4 +673,14 @@
     if (document.visibilityState === 'visible' && running && !wakeLock) requestWakeLock();
     if (document.visibilityState === 'hidden') wakeLock = null;
   });
+
+  window.FlipApp = {
+    VERSION, settings, TRICKS, trickById, sollRot, istPoseAt,
+    start, simulate, tone, say, unlockAudio,
+    on: (fn) => listeners.push(fn),
+    setDevAnnounce: (b) => { devAnnounce = !!b; },
+    hasSensorData: () => sampleCount > 0,
+    isRunning: () => running,
+    isSimulating: () => simActive
+  };
 })();
