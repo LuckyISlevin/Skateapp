@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.13';
+  const VERSION = '0.14';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -322,12 +322,9 @@
     const f = tr.frames;
     if (f.length < 2) return null;
     const t0 = f[0].t, t1 = f[f.length - 1].t;
-    return (p) => {
-      const tt = t0 + p * (t1 - t0);
-      let i = 0;
-      while (i < f.length - 1 && f[i + 1].t <= tt) i++;
-      return tr.poseAt(i);
-    };
+    const pa = (p) => tr.poseAtT(t0 + p * (t1 - t0));
+    pa.atTime = tr.poseAtT; // absolute Sensorzeit (ms), für das physikalisch getimte Replay
+    return pa;
   }
   function renderLastViz(th) {
     const c = $('vizLast');
@@ -773,6 +770,7 @@
   window.FlipApp = {
     VERSION, settings, TRICKS, trickById, sollRot, istPoseAt,
     start, simulate, tone, say, unlockAudio,
+    livePose: () => engine.livePose(),
     on: (fn) => listeners.push(fn),
     setDevAnnounce: (b) => { devAnnounce = !!b; },
     hasSensorData: () => sampleCount > 0,
