@@ -140,7 +140,7 @@
     }
     updateSimBtn();
   }
-  function stopPlay() { anim = null; live = null; mode = null; }
+  function stopPlay() { anim = null; mode = null; }
 
   function enterLevel(i) {
     level = i; save.level = i; persist();
@@ -232,7 +232,7 @@
 
   $('gDemo').addEventListener('click', () => { A.unlockAudio(); demo(); });
   $('gNext').addEventListener('click', () => { if (level + 1 < LADDER.length) enterLevel(level + 1); });
-  $('gReplay').addEventListener('click', () => { if (lastThrow && !live) replay(lastThrow, { slow: 2.2 }); });
+  $('gReplay').addEventListener('click', () => { if (lastThrow && !airborne) replay(lastThrow, { slow: 2.2 }); });
 
   // --- Ereignisse aus der Erkennung -------------------------------------------------------
   A.on((type, data) => {
@@ -242,13 +242,10 @@
       airborne = true;
       if (anim && anim.kind === 'demo') { anim = null; rest = M3.I; } // Vormachen abbrechen, sobald geworfen wird
       finishAnim();
-      // Live: Board dreht sich ab jetzt in Echtzeit mit dem Handy, statt erst nach der Landung nachzuspielen
-      live = { start: performance.now(), rest0: rest, m: rest, h: 0, touchAt: 0, touchH: 0 };
       setStatus('air');
     } else if (type === 'state') {
       if (data !== 'air' && airborne) { // Wurf verworfen (zu kurz), keine Landung
         airborne = false;
-        if (live) abortLive();
         if (!anim) setStatus('ready');
       }
     } else if (type === 'land') {
@@ -266,8 +263,8 @@
   function onThrow(th) {
     lastThrow = th;
     $('gReplay').disabled = false;
-    if (live && !reduced) landLive(th);
-    else { live = null; replay(th, { slow: 1, onTouch: () => reveal(th) }); }
+    // Nach der Landung den gemessenen Trick nachspielen (nur Flugphase, leichte Zeitlupe)
+    replay(th, { slow: 1.8, onTouch: () => reveal(th) });
   }
 
   // Laufende Animation sofort abschließen (Landung, Punkte und Lage müssen stimmen)
@@ -279,66 +276,7 @@
     }
   }
 
-  // Live-Flug: Lage direkt aus dem Sensor, Höhe als Wurfparabel mit typischer Airtime.
-  // Sobald die Drehung stoppt (gefangen), setzt das Board sofort auf, die Auswertung kommt ~100 ms später.
-  const LIVE_AIR = 0.5; // s, typische Airtime aus Mikes Würfen (350–680 ms)
-  function liveFrame(now) {
-    const lp = A.livePose();
-    if (lp) live.m = M3.mul(live.rest0, M3.of(lp));
-    if (!live.touchAt && lp && lp.calm) { live.touchAt = now; live.touchH = live.h; }
-    if (live.touchAt) {
-      const ms = now - live.touchAt;
-      live.h = ms < 70 ? live.touchH * (1 - (ms / 70) ** 2) : rebound(ms - 70);
-      if (ms >= 70 && !live.dusted) { live.dusted = true; dust(1); }
-    } else {
-      const u = (now - live.start) / 1000 / LIVE_AIR + 0.1; // Absprung wird ~50 ms nach dem Pop erkannt
-      live.h = u < 0.5 ? arc(u, 0.9) : Math.max(0.12, arc(Math.min(u, 0.96), 0.9)); // länger in der Luft: tief halten
-    }
-    return { pose: M3.pose(live.m), h: live.h };
-  }
-
-  // Erkannte Landung: Rest-Abweichung zur Trick-Endlage kurz herausdrehen, Board landet bzw. federt aus
-  function landLive(th) {
-    const L = live; live = null;
-    const rest0 = L.rest0;
-    th.gameRest0 = rest0;
-    const r = th.result;
-    const endRest = M3.mul(rest0, M3.of(Viz.trickPose({ flip: r.flipN * 180, shove: r.shoveN * 180, imp: r.impN * 180 }, 1)));
-    const corr = M3.axisAngle(M3.mul(endRest, M3.T(L.m)));
-    const now = performance.now();
-    const since = L.touchAt ? now - L.touchAt - 70 : -70; // ms seit Bodenkontakt (negativ: fällt noch)
-    const drop = Math.max(0, -since);
-    const dur = Math.max(160, drop + LAND_MS - Math.max(0, since));
-    playAnim({
-      kind: 'land', dur, touch: L.dusted ? 0 : drop / dur,
-      poseAt: (p) => {
-        const k = smooth(clamp01(p * dur / 140));
-        return M3.pose(corr.ang ? M3.mul(M3.rot(corr.ax, corr.ang * k), L.m) : L.m);
-      },
-      height: (p) => {
-        const ms = p * dur;
-        if (ms < drop) return L.h * (1 - (ms / drop) ** 2);
-        return rebound(since + ms);
-      },
-      onTouch: () => { if (!L.dusted) dust(1); reveal(th); },
-      onEnd: () => { rest = endRest; setStatus('ready'); settle(); }
-    });
-  }
-
-  // Wurf abgebrochen (zu kurz): Board fällt zurück auf die Rollen
-  function abortLive() {
-    const L = live; live = null;
-    const target = M3.yaw(L.rest0);
-    const d = M3.axisAngle(M3.mul(target, M3.T(L.m)));
-    playAnim({
-      kind: 'land', dur: 260,
-      poseAt: (p) => M3.pose(d.ang ? M3.mul(M3.rot(d.ax, d.ang * smooth(p)), L.m) : L.m),
-      height: (p) => L.h * (1 - p * p),
-      onEnd: () => { rest = target; }
-    });
-  }
-
-  // Gemessenen Wurf nachspielen (Replay-Knopf: Zeitlupe; ohne Live-Lage: Echtzeit).
+  // Gemessenen Wurf nachspielen (nach der Landung: 1,8×, Replay-Knopf: 2,2× Zeitlupe).
   // Nur das Flugfenster (Rotation läuft) wird gezeigt, nicht die Hand-Phase davor und das Fangen danach.
   // Die gemessene Endlage weicht etwas vom erkannten Trick ab (Fangen, Integrationsfehler); diese
   // Abweichung wird über den Flug verteilt herausgedreht, damit das Board exakt in der Trick-Endlage landet.
@@ -353,7 +291,6 @@
 
   function replay(th, opts = {}) {
     finishAnim();
-    live = null;
     if (!th.gameRest0) th.gameRest0 = rest;
     const rest0 = th.gameRest0;
     const r = th.result;
@@ -521,7 +458,7 @@
   const cv = $('gCanvas');
   const ctx = cv.getContext('2d');
   let W = 0, H = 0, raf = 0, last = 0, scroll = 0, pattern = null;
-  let anim = null, live = null, shakeUntil = 0, shakeAmp = 0, speed = 170;
+  let anim = null, shakeUntil = 0, shakeAmp = 0, speed = 170;
   const particles = [];
   const TILE = 200;
 
@@ -622,10 +559,6 @@
         pose = anim.poseAt(Math.max(0, p)) || pose;
         h = anim.height(Math.max(0, p));
       }
-    }
-    if (live && !anim) {
-      const f = reduced ? { pose: M3.pose(live.m), h: 0 } : liveFrame(now);
-      pose = f.pose; h = f.h;
     }
     Viz.topDown(ctx, pose, W / 2, boardY(), boardScale(), Math.max(0, h));
 
