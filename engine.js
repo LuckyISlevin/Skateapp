@@ -208,11 +208,33 @@
     samples.forEach((s) => { step(c, s); frames.push({ t: s.t, q: c.q.slice() }); });
     const { up0: up, e1, e2 } = c;
     // Pose: Körper-Vektor -> Anzeige-Welt (X quer, Y = Start-Nose, Z = oben)
-    const poseAt = (i) => {
-      const q = frames[Math.max(0, Math.min(frames.length - 1, i))].q;
-      return (v) => { const w = qRot(q, v); return [-dot(w, e2), dot(w, e1), dot(w, up)]; };
+    const toPose = (q) => (v) => { const w = qRot(q, v); return [-dot(w, e2), dot(w, e1), dot(w, up)]; };
+    const poseAt = (i) => toPose(frames[Math.max(0, Math.min(frames.length - 1, i))].q);
+    // Zwischen den Sensor-Frames (60 Hz) per Slerp interpolieren: ruckelfrei auch in Zeitlupe
+    let hint = 0;
+    const poseAtT = (t) => {
+      const n = frames.length;
+      if (t <= frames[0].t) return toPose(frames[0].q);
+      if (t >= frames[n - 1].t) return toPose(frames[n - 1].q);
+      if (frames[hint].t > t) hint = 0;
+      while (hint < n - 2 && frames[hint + 1].t <= t) hint++;
+      const a = frames[hint], b = frames[hint + 1];
+      return toPose(slerp(a.q, b.q, (t - a.t) / Math.max(1e-6, b.t - a.t)));
     };
-    return { frames, poseAt };
+    return { frames, poseAt, poseAtT };
+  }
+
+  function slerp(a, b, u) {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    const s = d < 0 ? -1 : 1; d *= s;
+    let ka = 1 - u, kb = u * s;
+    if (d < 0.9995) {
+      const th = Math.acos(d), sn = Math.sin(th);
+      ka = Math.sin((1 - u) * th) / sn; kb = s * Math.sin(u * th) / sn;
+    }
+    const q = [0, 1, 2, 3].map((i) => a[i] * ka + b[i] * kb);
+    const m = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+    return q.map((x) => x / m);
   }
 
   // --- Engine ---------------------------------------------------------------
@@ -315,6 +337,16 @@
       };
       this.onEvent({ type: 'takeoff', trigger, t: takeoffT });
       for (let i = startIdx; i < this.buf.length; i++) this._integrate(this.buf[i]);
+    }
+
+    // Aktuelle Lage während des Flugs (gleicher Bezug wie orientationTrack), für die Live-Anzeige
+    livePose() {
+      const c = this.cur;
+      if (this.state !== 'air' || !c) return null;
+      const q = c.q.slice(), { up0: up, e1, e2 } = c;
+      const pose = (v) => { const w = qRot(q, v); return [-dot(w, e2), dot(w, e1), dot(w, up)]; };
+      pose.calm = this.calmSince !== null; // Drehung gestoppt = gefangen, Landung steht kurz bevor
+      return pose;
     }
 
     _integrate(s) {

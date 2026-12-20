@@ -140,7 +140,7 @@
     }
     updateSimBtn();
   }
-  function stopPlay() { anim = null; mode = null; }
+  function stopPlay() { anim = null; live = null; mode = null; }
 
   function enterLevel(i) {
     level = i; save.level = i; persist();
@@ -187,6 +187,18 @@
   let rest = M3.I;
   const smooth = (u) => u * u * (3 - 2 * u);
 
+  // --- Physik der Animation ----------------------------------------------------------------
+  // Höhe: Wurfparabel (konstante Schwerkraft), Drehung: konstante Winkelgeschwindigkeit bis zum Fangen,
+  // Landung: harter Aufsetzer, Rollen federn kurz nach. Kein Ease-in/out mehr, das wirkte schwebend.
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const arc = (u, peak) => 4 * peak * u * (1 - u);
+  const peakFor = (airMs) => Math.max(0.6, Math.min(1.05, 0.35 + airMs / 900)); // längere Airtime = höher
+  const LAND_MS = 360;
+  // Nachfedern nach dem Aufsetzen (ms seit Touchdown): zwei kleine, schnell abklingende Hüpfer
+  const rebound = (ms) => (ms <= 0 || reduced ? 0 : 0.045 * Math.exp(-ms / 75) * Math.abs(Math.sin(ms / 40)));
+  // Pop: Tail schlägt auf, Nose steht kurz hoch und wird im ersten Flugdrittel flach gezogen
+  const popPitch = (u) => 0.42 * smooth(clamp01(u / 0.07)) * Math.pow(Math.max(0, 1 - u / 0.45), 2);
+
   // Board macht den Ziel-Trick vor (Soll-Rotation in Sensor-Richtung, wie in der Dev-Ansicht)
   function demo() {
     if (mode !== 'ladder') return;
@@ -195,27 +207,32 @@
     setBanner('Schau zu', t.name, `${trickPoints(t)} Punkte`, 'info');
     setStatus('demo');
     const rest0 = rest;
+    const big = Math.abs(rot.flip) > 400 || Math.abs(rot.shove) > 400 || Math.abs(rot.imp) > 400;
+    const ROLL = 380, AIR = big ? 900 : 760, dur = ROLL + AIR + LAND_MS;
+    const tA = ROLL / dur, tB = (ROLL + AIR) / dur;
+    const CATCH = 0.86; // Füße fangen das Board kurz vor dem Aufsetzen
+    const end = M3.mul(rest0, M3.of(Viz.trickPose(rot, 1)));
     playAnim({
-      kind: 'demo', dur: 2300,
-      poseAt: (p) => M3.pose(M3.mul(rest0, M3.of(Viz.trickPose(rot, trickPhase(p))))),
-      height: (p) => Math.sin(Math.PI * trickPhase(p)) * 0.9,
+      kind: 'demo', dur, touch: tB,
+      poseAt: (p) => {
+        if (p <= tA) return M3.pose(rest0);
+        if (p >= tB) return M3.pose(end);
+        const u = (p - tA) / (tB - tA);
+        const m = M3.mul(rest0, M3.mul(M3.rot([1, 0, 0], popPitch(u)), M3.of(Viz.trickPose(rot, clamp01(u / CATCH)))));
+        return M3.pose(m);
+      },
+      height: (p) => (p < tA ? 0 : p < tB ? arc((p - tA) / (tB - tA), big ? 1 : 0.85) : rebound((p - tB) * dur)),
+      onTouch: () => dust(0.5),
       onEnd: () => {
-        rest = M3.yaw(M3.mul(rest0, M3.of(Viz.trickPose(rot, 1))));
+        rest = M3.yaw(end);
         setStatus('ready'); setBanner('Dein Zug', t.name, 'Jetzt werfen', 'info');
       }
     });
   }
-  // 0–15 %: rollt an, 15–80 %: Trick, danach gelandet
-  function trickPhase(p) {
-    if (p < 0.15) return 0;
-    if (p > 0.8) return 1;
-    const u = (p - 0.15) / 0.65;
-    return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u); // ease in/out
-  }
 
   $('gDemo').addEventListener('click', () => { A.unlockAudio(); demo(); });
   $('gNext').addEventListener('click', () => { if (level + 1 < LADDER.length) enterLevel(level + 1); });
-  $('gReplay').addEventListener('click', () => { if (lastThrow) replay(lastThrow, null); });
+  $('gReplay').addEventListener('click', () => { if (lastThrow && !live) replay(lastThrow, { slow: 2.2 }); });
 
   // --- Ereignisse aus der Erkennung -------------------------------------------------------
   A.on((type, data) => {
@@ -224,9 +241,16 @@
     if (type === 'takeoff') {
       airborne = true;
       if (anim && anim.kind === 'demo') { anim = null; rest = M3.I; } // Vormachen abbrechen, sobald geworfen wird
+      finishAnim();
+      // Live: Board dreht sich ab jetzt in Echtzeit mit dem Handy, statt erst nach der Landung nachzuspielen
+      live = { start: performance.now(), rest0: rest, m: rest, h: 0, touchAt: 0, touchH: 0 };
       setStatus('air');
     } else if (type === 'state') {
-      if (data !== 'air' && airborne && data === 'ready') { airborne = false; if (!anim) setStatus('ready'); }
+      if (data !== 'air' && airborne) { // Wurf verworfen (zu kurz), keine Landung
+        airborne = false;
+        if (live) abortLive();
+        if (!anim) setStatus('ready');
+      }
     } else if (type === 'land') {
       airborne = false;
       onThrow(data);
@@ -242,49 +266,129 @@
   function onThrow(th) {
     lastThrow = th;
     $('gReplay').disabled = false;
-    replay(th, () => reveal(th));
+    if (live && !reduced) landLive(th);
+    else { live = null; replay(th, { slow: 1, onTouch: () => reveal(th) }); }
   }
 
-  // Gemessenen Wurf in Zeitlupe nachspielen.
-  // Die gemessene Lage am Ende weicht immer etwas vom erkannten Trick ab (Fangen, Integrationsfehler).
-  // Diese Abweichung wird über den ganzen Wurf verteilt herausgedreht, damit das Board exakt in der
-  // Lage des erkannten Tricks landet statt am Ende über- oder zurückzudrehen.
-  function replay(th, onEnd) {
-    // laufende Auswertung / Zurückdrehen sofort abschließen, damit Punkte und Lage stimmen
-    while (anim && anim.kind !== 'demo') { const a = anim; anim = null; if (a.onEnd) a.onEnd(); }
+  // Laufende Animation sofort abschließen (Landung, Punkte und Lage müssen stimmen)
+  function finishAnim() {
+    while (anim && anim.kind !== 'demo') {
+      const a = anim; anim = null;
+      if (a.onTouch && !a.touched) a.onTouch();
+      if (a.onEnd) a.onEnd();
+    }
+  }
+
+  // Live-Flug: Lage direkt aus dem Sensor, Höhe als Wurfparabel mit typischer Airtime.
+  // Sobald die Drehung stoppt (gefangen), setzt das Board sofort auf, die Auswertung kommt ~100 ms später.
+  const LIVE_AIR = 0.5; // s, typische Airtime aus Mikes Würfen (350–680 ms)
+  function liveFrame(now) {
+    const lp = A.livePose();
+    if (lp) live.m = M3.mul(live.rest0, M3.of(lp));
+    if (!live.touchAt && lp && lp.calm) { live.touchAt = now; live.touchH = live.h; }
+    if (live.touchAt) {
+      const ms = now - live.touchAt;
+      live.h = ms < 70 ? live.touchH * (1 - (ms / 70) ** 2) : rebound(ms - 70);
+      if (ms >= 70 && !live.dusted) { live.dusted = true; dust(1); }
+    } else {
+      const u = (now - live.start) / 1000 / LIVE_AIR + 0.1; // Absprung wird ~50 ms nach dem Pop erkannt
+      live.h = u < 0.5 ? arc(u, 0.9) : Math.max(0.12, arc(Math.min(u, 0.96), 0.9)); // länger in der Luft: tief halten
+    }
+    return { pose: M3.pose(live.m), h: live.h };
+  }
+
+  // Erkannte Landung: Rest-Abweichung zur Trick-Endlage kurz herausdrehen, Board landet bzw. federt aus
+  function landLive(th) {
+    const L = live; live = null;
+    const rest0 = L.rest0;
+    th.gameRest0 = rest0;
+    const r = th.result;
+    const endRest = M3.mul(rest0, M3.of(Viz.trickPose({ flip: r.flipN * 180, shove: r.shoveN * 180, imp: r.impN * 180 }, 1)));
+    const corr = M3.axisAngle(M3.mul(endRest, M3.T(L.m)));
+    const now = performance.now();
+    const since = L.touchAt ? now - L.touchAt - 70 : -70; // ms seit Bodenkontakt (negativ: fällt noch)
+    const drop = Math.max(0, -since);
+    const dur = Math.max(160, drop + LAND_MS - Math.max(0, since));
+    playAnim({
+      kind: 'land', dur, touch: L.dusted ? 0 : drop / dur,
+      poseAt: (p) => {
+        const k = smooth(clamp01(p * dur / 140));
+        return M3.pose(corr.ang ? M3.mul(M3.rot(corr.ax, corr.ang * k), L.m) : L.m);
+      },
+      height: (p) => {
+        const ms = p * dur;
+        if (ms < drop) return L.h * (1 - (ms / drop) ** 2);
+        return rebound(since + ms);
+      },
+      onTouch: () => { if (!L.dusted) dust(1); reveal(th); },
+      onEnd: () => { rest = endRest; setStatus('ready'); settle(); }
+    });
+  }
+
+  // Wurf abgebrochen (zu kurz): Board fällt zurück auf die Rollen
+  function abortLive() {
+    const L = live; live = null;
+    const target = M3.yaw(L.rest0);
+    const d = M3.axisAngle(M3.mul(target, M3.T(L.m)));
+    playAnim({
+      kind: 'land', dur: 260,
+      poseAt: (p) => M3.pose(d.ang ? M3.mul(M3.rot(d.ax, d.ang * smooth(p)), L.m) : L.m),
+      height: (p) => L.h * (1 - p * p),
+      onEnd: () => { rest = target; }
+    });
+  }
+
+  // Gemessenen Wurf nachspielen (Replay-Knopf: Zeitlupe; ohne Live-Lage: Echtzeit).
+  // Nur das Flugfenster (Rotation läuft) wird gezeigt, nicht die Hand-Phase davor und das Fangen danach.
+  // Die gemessene Endlage weicht etwas vom erkannten Trick ab (Fangen, Integrationsfehler); diese
+  // Abweichung wird über den Flug verteilt herausgedreht, damit das Board exakt in der Trick-Endlage landet.
+  function airWindow(samples) {
+    const g = (x) => x.gMag ?? Math.hypot(x.alpha || 0, x.beta || 0, x.gamma || 0);
+    let a = samples.findIndex((x) => g(x) >= 150);
+    let b = samples.length - 1;
+    while (b > 0 && g(samples[b]) < 120) b--;
+    if (a < 0 || samples[b].t - samples[a].t < 120) { a = 0; b = samples.length - 1; }
+    return [samples[a].t, samples[b].t];
+  }
+
+  function replay(th, opts = {}) {
+    finishAnim();
+    live = null;
     if (!th.gameRest0) th.gameRest0 = rest;
     const rest0 = th.gameRest0;
     const r = th.result;
     const ideal = M3.of(Viz.trickPose({ flip: r.flipN * 180, shove: r.shoveN * 180, imp: r.impN * 180 }, 1));
-    let meas = A.istPoseAt(th);
-    let span = th.samples.length > 1 ? th.samples[th.samples.length - 1].t - th.samples[0].t : th.airMs;
-    let corr = { ax: [0, 0, 1], ang: 0 };
-    if (meas) {
-      const end = M3.of(meas(1));
-      corr = M3.axisAngle(M3.mul(ideal, M3.T(end)));
+    const meas = A.istPoseAt(th);
+    let at, tA, tB;
+    if (meas && meas.atTime && th.samples.length > 1) {
+      [tA, tB] = airWindow(th.samples);
+      at = meas.atTime;
     } else { // Fallback: idealer Trick aus dem Ergebnis
       const fs = A.settings.flipSign, ss = A.settings.shoveSign;
-      meas = (p) => Viz.trickPose({ flip: r.flipN * 180 * fs, shove: r.shoveN * 180 * ss, imp: r.impN * 180 }, p);
-      span = th.airMs || 500;
+      tA = 0; tB = th.airMs || 500;
+      at = (t) => Viz.trickPose({ flip: r.flipN * 180 * fs, shove: r.shoveN * 180 * ss, imp: r.impN * 180 }, t / tB);
     }
-    const poseAt = (p) => {
-      const m = M3.of(meas(p));
-      const c = corr.ang ? M3.rot(corr.ax, corr.ang * smooth(p)) : M3.I;
-      return M3.pose(M3.mul(rest0, M3.mul(c, m)));
-    };
+    const span = tB - tA;
+    const corr = M3.axisAngle(M3.mul(ideal, M3.T(M3.of(at(tB)))));
+    const AIR = Math.max(320, Math.min(2400, span * (opts.slow || 1)));
+    const dur = AIR + LAND_MS;
+    const tTouch = AIR / dur;
+    const peak = peakFor(span);
     const endRest = M3.mul(rest0, ideal);
     setStatus('replay');
-    if (!onEnd) setBanner('Replay', r.name, '', 'info');
+    if (!opts.onTouch) setBanner('Replay', r.name, '', 'info');
     else setBanner('', '', '', '');
     playAnim({
-      kind: 'replay', dur: Math.max(1500, Math.min(3200, span * 2.4)),
-      poseAt, height: (p) => Math.sin(Math.PI * p) * 1.0,
-      onEnd: () => {
-        rest = endRest;
-        setStatus('ready');
-        if (onEnd) onEnd();
-        else settle();
-      }
+      kind: 'replay', dur, touch: tTouch,
+      poseAt: (p) => {
+        if (p >= tTouch) return M3.pose(endRest);
+        const u = p / tTouch;
+        const c = corr.ang ? M3.rot(corr.ax, corr.ang * smooth(u)) : M3.I;
+        return M3.pose(M3.mul(rest0, M3.mul(c, M3.of(at(tA + u * span)))));
+      },
+      height: (p) => (p < tTouch ? arc(p / tTouch, peak) : rebound((p - tTouch) * dur)),
+      onTouch: () => { dust(1); if (opts.onTouch) opts.onTouch(); },
+      onEnd: () => { rest = endRest; setStatus('ready'); settle(); }
     });
   }
 
@@ -295,9 +399,9 @@
     if (d.ang < 0.01) { rest = target; return; }
     const from = rest;
     playAnim({
-      kind: 'settle', dur: 650,
+      kind: 'settle', dur: 560,
       poseAt: (p) => M3.pose(M3.mul(M3.rot(d.ax, d.ang * smooth(p)), from)),
-      height: (p) => Math.sin(Math.PI * p) * 0.35,
+      height: (p) => arc(p, 0.3),
       onEnd: () => { rest = target; }
     });
   }
@@ -305,8 +409,6 @@
   function reveal(th) {
     const j = judge(th);
     const name = th.result.name;
-    dust();
-    settle();
     if (j.bail) {
       streak = 0; renderCombo();
       setBanner('Bail!', name, 'Grip unten oder halbe Drehung – nochmal', 'bail');
@@ -396,6 +498,7 @@
     if (kind === 'clear') [523, 659, 784, 1047].forEach((f, i) => T(f, 0.2, i * 0.09, 'square', 0.05));
     if (kind === 'miss') { T(440, 0.15, 0, 'triangle'); T(330, 0.22, 0.13, 'triangle'); }
     if (kind === 'bail') T(150, 0.35, 0, 'sawtooth', 0.06);
+    if (kind === 'clack') T(110, 0.07, 0, 'square', 0.04);
   }
 
   // --- Simulator im Spiel (Desktop ohne Sensoren) ---------------------------------------------
@@ -418,7 +521,7 @@
   const cv = $('gCanvas');
   const ctx = cv.getContext('2d');
   let W = 0, H = 0, raf = 0, last = 0, scroll = 0, pattern = null;
-  let anim = null, shakeUntil = 0;
+  let anim = null, live = null, shakeUntil = 0, shakeAmp = 0, speed = 170;
   const particles = [];
   const TILE = 200;
 
@@ -458,11 +561,13 @@
     anim = a;
   }
 
-  function dust() {
+  function dust(k = 1) {
+    sfx('clack');
     if (reduced) return;
-    shakeUntil = performance.now() + 220;
+    shakeUntil = performance.now() + 160 * k;
+    shakeAmp = 7 * k;
     const scale = boardScale();
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < Math.round(22 * k); i++) {
       const side = i % 2 ? 1 : -1, end = i % 4 < 2 ? 1 : -1;
       particles.push({
         x: W / 2 + side * scale * 0.24, y: boardY() - end * scale * 0.46,
@@ -481,9 +586,14 @@
     last = now;
     if (!W) return;
     // Boden: das Board rollt nach "oben", also läuft der Boden nach unten
-    if (!reduced) scroll = (scroll + dt * (airborne ? 260 : 170)) % TILE;
+    // Tempo gleitet weich zwischen Rollen und Flug, statt zu springen
+    speed += ((airborne ? 240 : 170) - speed) * Math.min(1, dt * 4);
+    if (!reduced) scroll = (scroll + dt * speed) % TILE;
     ctx.save();
-    if (now < shakeUntil) ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+    if (now < shakeUntil) { // kurzer, abklingender Stoß beim Aufsetzen
+      const k = (shakeUntil - now) / 160;
+      ctx.translate(0, Math.sin(now / 18) * shakeAmp * k);
+    }
     ctx.fillStyle = '#5d6168';
     ctx.fillRect(-10, -10, W + 20, H + 20);
     ctx.save();
@@ -500,18 +610,22 @@
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
 
     // Board
-    let pose = M3.pose(rest), h = reduced ? 0 : 0.015 * Math.sin(now / 260);
+    // Rollen auf Beton: ganz feines Vibrieren statt langsamem Schweben
+    let pose = M3.pose(rest), h = reduced ? 0 : 0.004 * (1 + Math.sin(now / 31) * Math.sin(now / 53));
     if (anim) {
       const p = (now - anim.start) / anim.dur;
+      if (anim.touch != null && !anim.touched && p >= anim.touch) { anim.touched = true; anim.onTouch && anim.onTouch(); }
       if (p >= 1) {
         const a = anim; anim = null;
         if (a.onEnd) a.onEnd();
-      } else {
+      } else if (anim) {
         pose = anim.poseAt(Math.max(0, p)) || pose;
-        h = anim.height(p);
+        h = anim.height(Math.max(0, p));
       }
-    } else if (airborne) {
-      h = 0.25 + (reduced ? 0 : 0.06 * Math.sin(now / 90));
+    }
+    if (live && !anim) {
+      const f = reduced ? { pose: M3.pose(live.m), h: 0 } : liveFrame(now);
+      pose = f.pose; h = f.h;
     }
     Viz.topDown(ctx, pose, W / 2, boardY(), boardScale(), Math.max(0, h));
 
