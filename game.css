@@ -84,6 +84,8 @@ body.is-game { padding: 0; max-width: none; overflow: hidden; overscroll-behavio
 .g-play { pointer-events: none; }
 .g-play button { pointer-events: auto; }
 .g-hud { display: flex; align-items: center; gap: 10px; }
+.g-sound { margin-left: auto; font-size: 1.3rem; }
+.g-sound[aria-pressed="false"] { opacity: .6; }
 .g-score { background: rgba(0,0,0,.6); border-radius: 14px; padding: 6px 14px; font-weight: 900; font-size: 1.5rem; font-variant-numeric: tabular-nums; min-height: 48px; display: flex; align-items: center; gap: 8px; }
 .g-score-lbl { font-size: .7rem; text-transform: uppercase; color: #ced4da; letter-spacing: .08em; font-weight: 700; }
 .g-combo { margin-left: auto; background: var(--g-pink); color: var(--g-ink); border-radius: 14px; padding: 6px 12px; font-weight: 900; font-style: italic; font-size: 1.2rem; min-height: 48px; display: flex; align-items: center; }

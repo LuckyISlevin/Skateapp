@@ -19,7 +19,7 @@
     $('gameView').hidden = dev;
     document.body.classList.toggle('is-game', !dev);
     A.setDevAnnounce(dev);
-    if (dev) { cancelAnimationFrame(raf); raf = 0; window.dispatchEvent(new Event('resize')); } // Dev-Bilder neu zeichnen
+    if (dev) { Sound.roll(0, 0); cancelAnimationFrame(raf); raf = 0; window.dispatchEvent(new Event('resize')); } // Dev-Bilder neu zeichnen
     else { resize(); if (!raf) raf = requestAnimationFrame(loop); }
   }
   window.addEventListener('hashchange', route);
@@ -194,6 +194,8 @@
   const arc = (u, peak) => 4 * peak * u * (1 - u);
   const peakFor = (airMs) => Math.max(0.6, Math.min(1.05, 0.35 + airMs / 900)); // längere Airtime = höher
   const LAND_MS = 360;
+  // Anzahl hörbarer Umdrehungen (Whoosh) aus den Trick-Winkeln
+  const spins = (f, s, i) => { const d = Math.abs(f) + Math.abs(s) + Math.abs(i); return d < 170 ? 0 : Math.max(1, Math.round(d / 360)); };
   // Nachfedern nach dem Aufsetzen (ms seit Touchdown): zwei kleine, schnell abklingende Hüpfer
   const rebound = (ms) => (ms <= 0 || reduced ? 0 : 0.045 * Math.exp(-ms / 75) * Math.abs(Math.sin(ms / 40)));
   // Pop: Tail schlägt auf, Nose steht kurz hoch und wird im ersten Flugdrittel flach gezogen
@@ -213,7 +215,8 @@
     const CATCH = 0.86; // Füße fangen das Board kurz vor dem Aufsetzen
     const end = M3.mul(rest0, M3.of(Viz.trickPose(rot, 1)));
     playAnim({
-      kind: 'demo', dur, touch: tB,
+      kind: 'demo', dur, touch: tB, lift: tA,
+      onLift: () => { Sound.pop(); Sound.whoosh(0.03, AIR * CATCH / 1000, spins(rot.flip, rot.shove, rot.imp)); },
       poseAt: (p) => {
         if (p <= tA) return M3.pose(rest0);
         if (p >= tB) return M3.pose(end);
@@ -316,7 +319,8 @@
     if (!opts.onTouch) setBanner('Replay', r.name, '', 'info');
     else setBanner('', '', '', '');
     playAnim({
-      kind: 'replay', dur, touch: tTouch,
+      kind: 'replay', dur, touch: tTouch, lift: 0,
+      onLift: () => { Sound.pop(); Sound.whoosh(0.03, AIR / 1000, spins(r.flipN * 180, r.shoveN * 180, r.impN * 180)); },
       poseAt: (p) => {
         if (p >= tTouch) return M3.pose(endRest);
         const u = p / tTouch;
@@ -349,7 +353,7 @@
     if (j.bail) {
       streak = 0; renderCombo();
       setBanner('Bail!', name, 'Grip unten oder halbe Drehung – nochmal', 'bail');
-      sfx('bail');
+      Sound.bail();
       announce('Bail');
       return;
     }
@@ -435,7 +439,6 @@
     if (kind === 'clear') [523, 659, 784, 1047].forEach((f, i) => T(f, 0.2, i * 0.09, 'square', 0.05));
     if (kind === 'miss') { T(440, 0.15, 0, 'triangle'); T(330, 0.22, 0.13, 'triangle'); }
     if (kind === 'bail') T(150, 0.35, 0, 'sawtooth', 0.06);
-    if (kind === 'clack') T(110, 0.07, 0, 'square', 0.04);
   }
 
   // --- Simulator im Spiel (Desktop ohne Sensoren) ---------------------------------------------
@@ -453,6 +456,116 @@
       setTimeout(() => { $('gSim').disabled = false; }, 1500);
     }
   });
+
+  // --- Soundeffekte (Web Audio, synthetisch, keine Dateien) -------------------------------------
+  // Rollen: Rauschen durch Tiefpass, lauter mit Tempo, in der Luft stumm. Fugen: zwei Klacks (vordere,
+  // hintere Achse). Pop: Tail-Schlag + Holz-Tock. Whoosh pro Umdrehung. Landung: dumpfer Schlag + Rollen-Rattern.
+  const Sound = (() => {
+    const KEY = 'flipphone.sound';
+    let on = true;
+    try { on = localStorage.getItem(KEY) !== '0'; } catch (_) { /* egal */ }
+    let ctx = null, out = null, buf = null, rollGain = null, rollLP = null;
+    function init() {
+      if (out) return true;
+      ctx = A.audio();
+      if (!ctx) return false;
+      out = ctx.createGain(); out.gain.value = on ? 0.9 : 0;
+      const comp = ctx.createDynamicsCompressor();
+      out.connect(comp).connect(ctx.destination);
+      // 2 s Rauschen, leicht nach unten gewichtet (rumpeliger als weißes Rauschen)
+      buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; last = last * 0.6 + w * 0.4; d[i] = last * 1.6; }
+      // Dauer-Rollgeräusch
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      rollLP = ctx.createBiquadFilter(); rollLP.type = 'lowpass'; rollLP.frequency.value = 520; rollLP.Q.value = 0.7;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+      rollGain = ctx.createGain(); rollGain.gain.value = 0;
+      src.connect(rollLP).connect(hp).connect(rollGain).connect(out);
+      src.start();
+      return true;
+    }
+    const ready = () => on && init() && ctx.state === 'running';
+    function noise(t, dur, { type = 'bandpass', f = 1000, f2 = 0, q = 1, vol = 0.3, attack = 0.002 } = {}) {
+      const s = ctx.createBufferSource(); s.buffer = buf;
+      const fl = ctx.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+      fl.frequency.setValueAtTime(f, t);
+      if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(fl).connect(g).connect(out);
+      s.start(t, Math.random() * 1.5, dur + 0.05);
+    }
+    function osc(t, dur, { f = 100, f2 = 0, type = 'sine', vol = 0.3 } = {}) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(out);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+    return {
+      init,
+      get on() { return on; },
+      toggle() {
+        on = !on;
+        try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (_) { /* egal */ }
+        if (init()) out.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.02);
+        return on;
+      },
+      // Rollen: level 0..1 (0 = in der Luft)
+      roll(level, speed) {
+        if (!out || !ctx) return;
+        const t = ctx.currentTime;
+        rollGain.gain.setTargetAtTime(level * 0.16, t, level ? 0.08 : 0.025);
+        rollLP.frequency.setTargetAtTime(380 + speed * 1.4, t, 0.2);
+      },
+      seam(gapS) { // Rollen über eine Betonfuge: vorne, dann hinten
+        if (!ready()) return;
+        const t = ctx.currentTime;
+        for (const dt of [0, gapS]) {
+          noise(t + dt, 0.05, { f: 900, q: 1.5, vol: 0.22 });
+          osc(t + dt, 0.06, { f: 140, f2: 70, vol: 0.12 });
+        }
+      },
+      pop() {
+        if (!ready()) return;
+        const t = ctx.currentTime;
+        noise(t, 0.05, { type: 'highpass', f: 1800, vol: 0.5 });        // Tail auf Beton
+        osc(t, 0.12, { f: 180, f2: 55, vol: 0.55 });                      // Schlag
+        osc(t + 0.004, 0.05, { f: 520, f2: 380, type: 'triangle', vol: 0.18 }); // Holz-Tock
+      },
+      whoosh(startS, durS, n) { // n Umdrehungen gleichmäßig verteilt
+        if (!ready() || n < 1) return;
+        const t = ctx.currentTime + startS, step = durS / n;
+        for (let i = 0; i < n; i++) noise(t + i * step, Math.max(0.12, step * 0.9), { f: 450, f2: 1500, q: 1.2, vol: 0.14, attack: step * 0.4 });
+      },
+      land(k = 1) {
+        if (!ready()) return;
+        const t = ctx.currentTime;
+        osc(t, 0.2, { f: 95, f2: 38, vol: 0.75 * k });                    // dumpfer Aufschlag
+        noise(t, 0.14, { type: 'lowpass', f: 1400, vol: 0.5 * k });       // Holz + Beton
+        for (const dt of [0.035, 0.07, 0.1]) noise(t + dt, 0.03, { f: 2600, q: 3, vol: 0.12 * k }); // Achsen rattern
+      },
+      bail() {
+        if (!ready()) return;
+        const t = ctx.currentTime;
+        noise(t, 0.55, { f: 3000, f2: 700, q: 2, vol: 0.28, attack: 0.02 }); // Grip schleift
+        osc(t, 0.18, { f: 120, f2: 45, vol: 0.5 });
+      }
+    };
+  })();
+  const soundBtn = $('gSound');
+  const showSound = () => { soundBtn.setAttribute('aria-pressed', String(Sound.on)); soundBtn.textContent = Sound.on ? '🔊' : '🔇'; };
+  soundBtn.addEventListener('click', () => { A.unlockAudio(); Sound.toggle(); showSound(); });
+  showSound();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.roll(0, 0); });
+  // iOS: Audio nur nach Nutzer-Geste
+  document.addEventListener('pointerdown', () => { A.unlockAudio(); Sound.init(); }, { passive: true });
 
   // --- Zeichnen -------------------------------------------------------------------------------
   const cv = $('gCanvas');
@@ -499,7 +612,7 @@
   }
 
   function dust(k = 1) {
-    sfx('clack');
+    Sound.land(k);
     if (reduced) return;
     shakeUntil = performance.now() + 160 * k;
     shakeAmp = 7 * k;
@@ -525,6 +638,7 @@
     // Boden: das Board rollt nach "oben", also läuft der Boden nach unten
     // Tempo gleitet weich zwischen Rollen und Flug, statt zu springen
     speed += ((airborne ? 240 : 170) - speed) * Math.min(1, dt * 4);
+    const prevScroll = scroll;
     if (!reduced) scroll = (scroll + dt * speed) % TILE;
     ctx.save();
     if (now < shakeUntil) { // kurzer, abklingender Stoß beim Aufsetzen
@@ -551,6 +665,7 @@
     let pose = M3.pose(rest), h = reduced ? 0 : 0.004 * (1 + Math.sin(now / 31) * Math.sin(now / 53));
     if (anim) {
       const p = (now - anim.start) / anim.dur;
+      if (anim.lift != null && !anim.lifted && p >= anim.lift) { anim.lifted = true; anim.onLift && anim.onLift(); }
       if (anim.touch != null && !anim.touched && p >= anim.touch) { anim.touched = true; anim.onTouch && anim.onTouch(); }
       if (p >= 1) {
         const a = anim; anim = null;
@@ -561,6 +676,10 @@
       }
     }
     Viz.topDown(ctx, pose, W / 2, boardY(), boardScale(), Math.max(0, h));
+    // Sound: Rollen nur mit Bodenkontakt, Klacken über jede Fuge (Radstand 0,92 Board-Einheiten)
+    const grounded = screen === 'play' && h < 0.03;
+    Sound.roll(grounded ? Math.min(1, speed / 170) : 0, speed);
+    if (grounded && !reduced && scroll < prevScroll) Sound.seam(boardScale() * 0.92 / speed);
 
     // Staub bei der Landung
     for (let i = particles.length - 1; i >= 0; i--) {

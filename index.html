@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.15">
-  <link rel="stylesheet" href="game.css?v=0.15">
+  <link rel="stylesheet" href="style.css?v=0.16">
+  <link rel="stylesheet" href="game.css?v=0.16">
 </head>
 <body>
   <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
@@ -55,6 +55,7 @@
         <button class="g-icon" type="button" data-go="back" aria-label="Spiel beenden">‹</button>
         <div class="g-score"><span class="g-score-lbl">Score</span> <span id="gScore">0</span></div>
         <div id="gCombo" class="g-combo" hidden></div>
+        <button id="gSound" class="g-icon g-sound" type="button" aria-pressed="true" aria-label="Soundeffekte">🔊</button>
       </div>
       <div id="gTarget" class="g-target" hidden>
         <span id="gLevelNo" class="g-level"></span>
@@ -240,10 +241,10 @@
   </main>
   </div>
 
-  <script src="engine.js?v=0.15"></script>
-  <script src="sim.js?v=0.15"></script>
-  <script src="viz.js?v=0.15"></script>
-  <script src="app.js?v=0.15"></script>
-  <script src="game.js?v=0.15"></script>
+  <script src="engine.js?v=0.16"></script>
+  <script src="sim.js?v=0.16"></script>
+  <script src="viz.js?v=0.16"></script>
+  <script src="app.js?v=0.16"></script>
+  <script src="game.js?v=0.16"></script>
 </body>
 </html>

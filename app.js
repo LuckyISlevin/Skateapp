@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.15';
+  const VERSION = '0.16';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -771,6 +771,7 @@
     VERSION, settings, TRICKS, trickById, sollRot, istPoseAt,
     start, simulate, tone, say, unlockAudio,
     livePose: () => engine.livePose(),
+    audio: () => audioCtx,
     on: (fn) => listeners.push(fn),
     setDevAnnounce: (b) => { devAnnounce = !!b; },
     hasSensorData: () => sampleCount > 0,

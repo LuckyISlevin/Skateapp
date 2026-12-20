@@ -7,6 +7,8 @@ Vanilla JS, keine Abhängigkeiten, kein Build.
   - *Freestyle*: jeder gelandete Trick gibt Punkte, Serie gibt Multiplikator (×2 ab 3, ×3 ab 6 …, max ×5), unsauber = halbe Punkte, Grip unten / halbe Drehung = Bail.
   - *Trick-Leiter*: 16 Level von Ollie bis Laser Flip. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
   - Ohne Sensoren (Desktop) erscheint „Sim-Wurf“.
+  - Soundeffekte (Web Audio, synthetisch): Rollen mit Fugen-Klacken, Pop, Whoosh pro Umdrehung, Landung, Bail-Schleifen. Lautsprecher-Knopf oben rechts (`flipphone.sound`).
+  - Deck-Unterseite: Retro-Sonne, Neon-Gitter, „FLIP“ (Canvas-Textur, affin auf die Unterseite gemappt, in viz.js).
 - **Dev-Ansicht** (`index.html#dev`): die bisherige Oberfläche mit Live-Graph, Kalibrierung, Trickliste, Export, Simulator und Einstellungen. Kalibrierung und Stance gelten für beide Ansichten.
 
 ## Web-App (Homescreen)

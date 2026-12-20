@@ -253,7 +253,7 @@
     const outline = [];
     Y.forEach((y) => outline.push([width(y), y, kick(y)]));
     Y.slice().reverse().forEach((y) => outline.push([-width(y), y, kick(y)]));
-    return { faces, outline, ground: -(AXZ - WR) };
+    return { faces, outline, ground: -(AXZ - WR), L2, WH };
   })();
   const RD_COLORS = {
     grip: [44, 46, 50], mark: [200, 162, 60], wood: [214, 176, 122],
@@ -279,6 +279,90 @@
     }
     gripPattern = ctx.createPattern(c, 'repeat');
     return gripPattern;
+  }
+
+  // Deck-Grafik (Unterseite): Retro-Sonne mit Streifen, Neon-Gitter, Sterne, großes "FLIP".
+  // Textur 256 × 1024 (quer × längs), oben = Nose. Wird per affinem Mapping auf die Unterseiten-Flächen gelegt.
+  const TEX_W = 256, TEX_H = 1024;
+  let deckTex = null;
+  function makeDeckTex() {
+    if (deckTex !== null || typeof document === 'undefined') return deckTex;
+    const c = document.createElement('canvas'); c.width = TEX_W; c.height = TEX_H;
+    const g = c.getContext('2d');
+    const W = TEX_W, H = TEX_H;
+    // Grund: Nacht oben (Nose) -> Magenta unten (Tail)
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0b0f2a'); bg.addColorStop(0.42, '#2a1150'); bg.addColorStop(0.75, '#5b136a'); bg.addColorStop(1, '#a3165f');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // Sterne in der Nose-Hälfte
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 70; i++) {
+      const y = rnd() * H * 0.3, r = rnd() < 0.15 ? 2 : 1;
+      g.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.6})`;
+      g.fillRect(rnd() * W, y, r, r);
+    }
+    // Retro-Sonne mit ausgeschnittenen Streifen
+    const sx = W / 2, sy = H * 0.33, sr = 104;
+    g.save();
+    g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.clip();
+    const sun = g.createLinearGradient(0, sy - sr, 0, sy + sr);
+    sun.addColorStop(0, '#ffe45c'); sun.addColorStop(0.5, '#ff8a3d'); sun.addColorStop(1, '#ff2d7a');
+    g.fillStyle = sun; g.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+    g.globalCompositeOperation = 'destination-out';
+    for (let k = 0, y = sy + 6; y < sy + sr; k++) { const hgt = 3 + k * 2.2; g.fillRect(sx - sr, y, sr * 2, hgt); y += hgt + 9; }
+    g.restore();
+    g.save(); // Glühen
+    g.globalCompositeOperation = 'lighter';
+    const glow = g.createRadialGradient(sx, sy, sr * 0.7, sx, sy, sr * 1.6);
+    glow.addColorStop(0, 'rgba(255,90,140,.35)'); glow.addColorStop(1, 'rgba(255,90,140,0)');
+    g.fillStyle = glow; g.fillRect(0, sy - sr * 1.7, W, sr * 3.4);
+    g.restore();
+    // Horizont + Neon-Gitter in Perspektive
+    const hz = sy + sr * 0.98;
+    g.strokeStyle = 'rgba(34,227,255,.85)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, hz); g.lineTo(W, hz); g.stroke();
+    g.lineWidth = 1.5;
+    for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo(sx + i * 6, hz); g.lineTo(sx + i * 70, H * 0.66); g.stroke(); }
+    for (let k = 1; k < 9; k++) { const y = hz + (H * 0.66 - hz) * Math.pow(k / 8, 1.8); g.globalAlpha = 0.35 + 0.65 * k / 8; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.globalAlpha = 1;
+    // Kick-Linien an Nose und Tail
+    g.fillStyle = '#22e3ff';
+    for (const v of [0.2, 0.8]) g.fillRect(0, H * v - 2, W, 4);
+    g.fillStyle = '#ffe45c';
+    for (const v of [0.2, 0.8]) g.fillRect(0, H * v + (v < 0.5 ? -10 : 6), W, 2);
+    // Großes "FLIP", liest von Tail nach Nose
+    g.save();
+    g.translate(W / 2 + 6, H * 0.865);
+    g.rotate(-Math.PI / 2);
+    g.font = '900 116px "Arial Black", "Helvetica Neue", Helvetica, Arial, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.fillStyle = '#22e3ff'; g.fillText('FLIP', -6, 6);   // versetzter Schatten
+    g.lineWidth = 7; g.strokeStyle = '#0b0f2a'; g.strokeText('FLIP', 0, 0);
+    g.fillStyle = '#fff7e8'; g.fillText('FLIP', 0, 0);
+    g.restore();
+    deckTex = c;
+    return deckTex;
+  }
+  // Körper-Koordinate -> Texturkoordinate. Quer gespiegelt, damit die Grafik von unten richtig herum liest.
+  const deckUV = (p) => [(1 - p[0] / RD.WH) / 2 * TEX_W, (1 - (p[1] + RD.L2) / (2 * RD.L2)) * TEX_H];
+  // Dreieck der Textur affin auf ein Bildschirm-Dreieck legen (leicht aufgeblasen gegen Haarlinien)
+  function texTri(ctx, img, s0, s1, s2, t0, t1, t2) {
+    const cx = (s0[0] + s1[0] + s2[0]) / 3, cy = (s0[1] + s1[1] + s2[1]) / 3;
+    const grow = (p) => { const dx = p[0] - cx, dy = p[1] - cy, d = Math.hypot(dx, dy) || 1; return [p[0] + dx / d * 0.6, p[1] + dy / d * 0.6]; };
+    const a = grow(s0), b = grow(s1), c = grow(s2);
+    const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-6) return;
+    const dx1 = s1[0] - s0[0], dy1 = s1[1] - s0[1], dx2 = s2[0] - s0[0], dy2 = s2[1] - s0[1];
+    const m11 = (dx1 * dv2 - dx2 * dv1) / det, m12 = (dy1 * dv2 - dy2 * dv1) / det;
+    const m21 = (dx2 * du1 - dx1 * du2) / det, m22 = (dy2 * du1 - dy1 * du2) / det;
+    const e = s0[0] - m11 * t0[0] - m21 * t0[1], f = s0[1] - m12 * t0[0] - m22 * t0[1];
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath(); ctx.clip();
+    ctx.transform(m11, m12, m21, m22, e, f);
+    ctx.drawImage(img, 0, 0);
+    ctx.restore();
   }
 
   /** pose: Körper-Vektor -> Welt (Rotation um die Board-Mitte). height: 0 = steht auf den Rollen. */
@@ -311,6 +395,7 @@
     }
     vis.sort((a, b) => b.d - a.d);
     const grip = makeGrip(ctx);
+    const tex = makeDeckTex();
     ctx.lineJoin = 'round';
     ctx.lineWidth = 0.7;
     for (const { f, n } of vis) {
@@ -318,6 +403,14 @@
       const lam = Math.max(0, dot(n, SUN));
       const shade = 0.42 + 0.58 * lam;
       const col = `rgb(${Math.round(base[0] * shade)},${Math.round(base[1] * shade)},${Math.round(base[2] * shade)})`;
+      if (tex && f.kind.startsWith('gfx')) { // Deck-Grafik mit Licht
+        const sp = f.pts.map((p) => proj(world(p))), tp = f.pts.map(deckUV);
+        texTri(ctx, tex, sp[0], sp[1], sp[2], tp[0], tp[1], tp[2]);
+        texTri(ctx, tex, sp[0], sp[2], sp[3], tp[0], tp[2], tp[3]);
+        ctx.beginPath(); sp.forEach((s, i) => (i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]))); ctx.closePath();
+        ctx.fillStyle = `rgba(0,0,0,${(1 - shade) * 0.85})`; ctx.fill();
+        continue;
+      }
       ctx.beginPath();
       f.pts.forEach((p, i) => { const s = proj(world(p)); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); });
       ctx.closePath();
