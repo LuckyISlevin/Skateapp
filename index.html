@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.19">
-  <link rel="stylesheet" href="game.css?v=0.19">
+  <link rel="stylesheet" href="style.css?v=0.20">
+  <link rel="stylesheet" href="game.css?v=0.20">
 </head>
 <body>
   <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
@@ -26,7 +26,7 @@
       <dl class="g-meta">
         <div><dt>Highscore</dt><dd id="gBest">0</dd></div>
         <div><dt>Beste Serie</dt><dd id="gBestStreak">0</dd></div>
-        <div><dt>Trick-Leiter</dt><dd id="gLadderProg">0/20</dd></div>
+        <div><dt>Trick-Leiter</dt><dd id="gLadderProg">0/30</dd></div>
       </dl>
       <fieldset class="g-stance">
         <legend>Stance</legend>
@@ -41,6 +41,7 @@
       <p id="gHint" class="g-hint" role="status"></p>
       <p id="gInstall" class="g-install" hidden>Als App installieren: in Safari <strong>Teilen</strong> → <strong>Zum Home-Bildschirm</strong>. Dann startet Flip Phone im Vollbild ohne Browserleiste.</p>
       <p class="g-small">Handy flach halten, Display oben, Oberkante = Nose. Hülle drauf, über dem Bett üben.</p>
+      <p class="g-small"><strong>Nollie:</strong> Nose vor dem Wurf deutlich nach unten kippen. <strong>Fakie:</strong> kommt von selbst, nach einem 180er rollt das Board rückwärts.</p>
       <div class="g-links">
         <button id="gVersion" class="g-devlink" type="button">Version <span data-version></span> · Update suchen</button>
         <a class="g-devlink" href="#dev">Dev-Ansicht</a>
@@ -81,6 +82,7 @@
         <div class="g-foot-row">
           <p id="gStatus" class="g-status" data-state="ready" role="status">Bereit</p>
           <button id="gStanceBtn" class="g-stance-btn" type="button">Stance: <b></b></button>
+          <button id="gDirBtn" class="g-stance-btn" type="button">Fährt: <b></b></button>
         </div>
         <div class="g-foot-btns">
           <button id="gDemo" class="g-btn g-btn-sm" type="button" hidden>Nochmal vormachen</button>
@@ -228,6 +230,10 @@
           <option value="0,-180,0,1">Late FS Shove-it</option>
           <option value="360,0,0,1">Late Kickflip</option>
           <option value="-360,0,0,1">Late Heelflip</option>
+          <option value="0,0,0,0,1">Nollie</option>
+          <option value="0,180,0,0,1">Nollie BS Shove-it</option>
+          <option value="360,0,0,0,1">Nollie Kickflip</option>
+          <option value="-360,0,0,0,1">Nollie Heelflip</option>
         </select>
         <button id="simBtn" class="btn" type="button">Simulieren</button>
       </div>
@@ -241,6 +247,7 @@
         <label>Ruhe-Schwelle Gyro &lt; <input type="number" step="10" name="calmGyro"> °/s</label>
         <label>Ruhe-Dauer <input type="number" step="10" name="calmMs"> ms</label>
         <label>Toleranz 180°-Raster <input type="number" step="5" name="tolDeg"> °</label>
+        <label>Nollie ab Nose-Neigung <input type="number" step="1" name="nollieDeg"> ° nach unten</label>
         <label>Achsen-Belegung
           <select name="axisMap">
             <option value="auto">Automatisch (iOS erkannt → WebKit)</option>
@@ -258,10 +265,10 @@
   </main>
   </div>
 
-  <script src="engine.js?v=0.19"></script>
-  <script src="sim.js?v=0.19"></script>
-  <script src="viz.js?v=0.19"></script>
-  <script src="app.js?v=0.19"></script>
-  <script src="game.js?v=0.19"></script>
+  <script src="engine.js?v=0.20"></script>
+  <script src="sim.js?v=0.20"></script>
+  <script src="viz.js?v=0.20"></script>
+  <script src="app.js?v=0.20"></script>
+  <script src="game.js?v=0.20"></script>
 </body>
 </html>

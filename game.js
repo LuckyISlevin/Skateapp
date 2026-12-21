@@ -33,15 +33,17 @@
   // Reihenfolge der Trick-Leiter (leicht -> schwer)
   const LADDER = ['ollie', 'bs-shove', 'fs-shove', 'bs-360-shove', 'fs-360-shove', 'kickflip', 'heelflip', 'impossible',
     'varial-kickflip', 'varial-heelflip', 'hardflip', 'inward-heelflip', 'double-kickflip', 'double-heelflip', 'tre-flip', 'laser-flip',
-    'late-bs-shove', 'late-fs-shove', 'late-kickflip', 'late-heelflip'] // Late-Tricks hinten angehängt, damit gespeicherter Fortschritt passt
+    'late-bs-shove', 'late-fs-shove', 'late-kickflip', 'late-heelflip',
+    'nollie', 'nollie-bs-shove', 'nollie-fs-shove', 'nollie-kickflip', 'nollie-heelflip',
+    'fakie-ollie', 'fakie-bs-shove', 'fakie-fs-shove', 'fakie-kickflip', 'fakie-heelflip'] // Neues immer hinten anhängen, damit gespeicherter Fortschritt passt
     .map((id) => A.trickById(id)).filter(Boolean);
 
-  // Punkte aus der Rotation (in 180°-Schritten), Kombi-Tricks und Late-Tricks bekommen einen Bonus
-  function pointsFor(f, s, i, late) {
+  // Punkte aus der Rotation (in 180°-Schritten), Kombi-, Late-, Nollie- und Fakie-Tricks bekommen einen Bonus
+  function pointsFor(f, s, i, { late, nollie, fakie }) {
     f = Math.abs(f); s = Math.abs(s); i = Math.abs(i);
-    return 50 + 100 * f + 50 * s + 125 * i + (f && s ? 100 : 0) + (late ? 150 : 0);
+    return 50 + 100 * f + 50 * s + 125 * i + (f && s ? 100 : 0) + (late ? 150 : 0) + (nollie ? 75 : 0) + (fakie ? 50 : 0);
   }
-  const trickPoints = (t) => pointsFor(t.flip / 180, t.shove / 180, t.imp / 180, t.late);
+  const trickPoints = (t) => pointsFor(t.flip / 180, t.shove / 180, t.imp / 180, t);
   const landedCount = (t) => save.ladder[t.id] || 0;
   const starsOf = (n) => (n >= 5 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0);
   const starText = (n) => '★'.repeat(starsOf(n)) + '☆'.repeat(3 - starsOf(n));
@@ -109,7 +111,7 @@
     A.setStance(A.settings.stance === 'goofy' ? 'regular' : 'goofy');
     if (anim && anim.kind === 'replay') return; // Ergebnis kommt beim Aufsetzen, schon mit neuer Stance
     if (mode === 'ladder') { // Ziel-Trick dreht jetzt andersrum: nochmal vormachen
-      if (anim && anim.kind === 'demo') rest = M3.I;
+      if (anim && anim.kind === 'demo') rest = startRest();
       finishAnim(); demo();
       return;
     }
@@ -153,6 +155,8 @@
     $('gNext').hidden = true;
     setBanner('', '', '', '');
     show('play');
+    rest = M3.I;
+    $('gDirBtn').hidden = m === 'ladder'; // in der Leiter gibt das Level die Fahrtrichtung vor
     if (m === 'ladder') enterLevel(lvl ?? level);
     else {
       $('gTarget').hidden = true;
@@ -161,6 +165,7 @@
       setStatus('ready');
       setBanner('', 'Freestyle', 'Wirf irgendeinen Trick', 'info');
     }
+    renderDir();
     updateSimBtn();
   }
   function stopPlay() { anim = null; mode = null; }
@@ -208,6 +213,23 @@
     }
   };
   let rest = M3.I;
+  // Fahrtrichtung: Das Board rollt am Bildschirm immer nach oben. Zeigt die Nose nach unten, fährt es rückwärts (Fakie).
+  const BACK = M3.rot([0, 0, 1], Math.PI);
+  const isFakie = () => M3.yaw(rest)[1][1] < 0;
+  // Leiter: jedes Level beginnt in seiner festen Fahrtrichtung, auch wenn der letzte Wurf das Board gedreht hat
+  const startRest = () => (mode === 'ladder' && LADDER[level].fakie ? BACK : M3.I);
+  A.setFakieSource(() => (screen === 'play' && !$('gameView').hidden ? isFakie() : null));
+  let shownFakie = null;
+  function renderDir() {
+    if (shownFakie === isFakie()) return;
+    shownFakie = isFakie();
+    $('gDirBtn').querySelector('b').textContent = shownFakie ? 'Fakie' : 'Vorwärts';
+    $('gDirBtn').setAttribute('aria-label', `Fahrtrichtung: ${shownFakie ? 'rückwärts, Fakie' : 'vorwärts'}. Board umdrehen`);
+  }
+  $('gDirBtn').addEventListener('click', () => {
+    if (airborne || anim) return; // erst fertig landen
+    settle(M3.mul(BACK, M3.yaw(rest)));
+  });
   const smooth = (u) => u * u * (3 - 2 * u);
 
   // --- Physik der Animation ----------------------------------------------------------------
@@ -231,12 +253,14 @@
     const rot = A.sollRot(t);
     setBanner('Schau zu', t.name, `${trickPoints(t)} Punkte`, 'info');
     setStatus('demo');
-    const rest0 = rest;
+    const rest0 = rest = startRest();
     const big = rot.late || Math.abs(rot.flip) > 400 || Math.abs(rot.shove) > 400 || Math.abs(rot.imp) > 400;
     const ROLL = 380, AIR = big ? 900 : 760, dur = ROLL + AIR + LAND_MS;
     const tA = ROLL / dur, tB = (ROLL + AIR) / dur;
     const CATCH = 0.86; // Füße fangen das Board kurz vor dem Aufsetzen
-    const end = M3.mul(rest0, M3.of(Viz.trickPose(rot, 1)));
+    // Der Trick dreht aus Sicht des Fahrers, also vor der Ausgangslage. So kippt ein Kickflip auch bei Fakie zur selben Seite.
+    const end = M3.mul(M3.of(Viz.trickPose(rot, 1)), rest0);
+    const popDir = t.nollie ? -1 : 1; // Nollie: Nose schlägt auf, Tail steht hoch
     playAnim({
       kind: 'demo', dur, touch: tB, lift: tA,
       onLift: () => {
@@ -248,14 +272,15 @@
         if (p <= tA) return M3.pose(rest0);
         if (p >= tB) return M3.pose(end);
         const u = (p - tA) / (tB - tA);
-        const m = M3.mul(rest0, M3.mul(M3.rot([1, 0, 0], popPitch(u)), M3.of(Viz.trickPose(rot, clamp01(u / CATCH)))));
-        return M3.pose(m);
+        const pop = M3.mul(M3.mul(rest0, M3.rot([1, 0, 0], popDir * popPitch(u))), M3.T(rest0));
+        return M3.pose(M3.mul(pop, M3.mul(M3.of(Viz.trickPose(rot, clamp01(u / CATCH))), rest0)));
       },
       height: (p) => (p < tA ? 0 : p < tB ? arc((p - tA) / (tB - tA), big ? 1 : 0.85) : rebound((p - tB) * dur)),
       onTouch: () => dust(0.5),
       onEnd: () => {
         rest = M3.yaw(end);
-        setStatus('ready'); setBanner('Dein Zug', t.name, 'Jetzt werfen', 'info');
+        setStatus('ready'); setBanner('Dein Zug', t.name, t.nollie ? 'Nose nach unten kippen, dann werfen' : 'Jetzt werfen', 'info');
+        settle(rest0);
       }
     });
   }
@@ -271,7 +296,7 @@
     if (screen !== 'play' || $('gameView').hidden) return;
     if (type === 'takeoff') {
       airborne = true;
-      if (anim && anim.kind === 'demo') { anim = null; rest = M3.I; } // Vormachen abbrechen, sobald geworfen wird
+      if (anim && anim.kind === 'demo') { anim = null; rest = startRest(); } // Vormachen abbrechen, sobald geworfen wird
       finishAnim();
       setStatus('air');
     } else if (type === 'state') {
@@ -288,7 +313,7 @@
   function judge(th) {
     const r = th.result;
     const bail = th.upsideDown || Math.abs(r.flipN) % 2 === 1 || Math.abs(r.impN) % 2 === 1;
-    return { bail, clean: r.clean, pts: pointsFor(r.flipN, r.shoveN, r.impN, r.late) };
+    return { bail, clean: r.clean, pts: pointsFor(r.flipN, r.shoveN, r.impN, r) };
   }
 
   function onThrow(th) {
@@ -344,7 +369,8 @@
     const dur = AIR + LAND_MS;
     const tTouch = AIR / dur;
     const peak = peakFor(span);
-    const endRest = M3.mul(rest0, ideal);
+    const endRest = M3.mul(ideal, rest0);
+    const tilt0 = M3.axisAngle(M3.T(M3.of(at(tA)))); // gemessene Schräglage beim Absprung weich einblenden
     setStatus('replay');
     if (!opts.onTouch) setBanner('Replay', r.name, '', 'info');
     else setBanner('', '', '', '');
@@ -359,24 +385,26 @@
         if (p >= tTouch) return M3.pose(endRest);
         const u = p / tTouch;
         const c = corr.ang ? M3.rot(corr.ax, corr.ang * smooth(u)) : M3.I;
-        return M3.pose(M3.mul(rest0, M3.mul(c, M3.of(at(tA + u * span)))));
+        const m = M3.mul(M3.mul(c, M3.of(at(tA + u * span))), rest0);
+        return M3.pose(u < 0.08 ? M3.mul(M3.rot(tilt0.ax, tilt0.ang * (1 - smooth(u / 0.08))), m) : m);
       },
       height: (p) => (p < tTouch ? arc(p / tTouch, peak) : rebound((p - tTouch) * dur)),
       onTouch: () => { dust(1); if (opts.onTouch) opts.onTouch(); },
-      onEnd: () => { rest = endRest; setStatus('ready'); settle(); }
+      onEnd: () => { rest = endRest; setStatus('ready'); settle(mode === 'ladder' ? startRest() : M3.yaw(rest), 700); }
     });
   }
 
-  // Nach einem Bail (Grip unten) dreht sich das Board kurz zurück auf die Rollen
-  function settle() {
-    const target = M3.yaw(rest);
+  // Board in eine neue Ruhelage drehen: nach einem Bail (Grip unten) zurück auf die Rollen, in der Leiter
+  // zurück in die Fahrtrichtung des Levels. holdMs: vorher kurz stehen lassen, damit man die Landung sieht.
+  function settle(target, holdMs = 0) {
     const d = M3.axisAngle(M3.mul(target, M3.T(rest)));
     if (d.ang < 0.01) { rest = target; return; }
-    const from = rest;
+    const from = rest, dur = holdMs + 560;
+    const turn = (p) => clamp01((p * dur - holdMs) / 560);
     playAnim({
-      kind: 'settle', dur: 560,
-      poseAt: (p) => M3.pose(M3.mul(M3.rot(d.ax, d.ang * smooth(p)), from)),
-      height: (p) => arc(p, 0.3),
+      kind: 'settle', dur,
+      poseAt: (p) => M3.pose(M3.mul(M3.rot(d.ax, d.ang * smooth(turn(p))), from)),
+      height: (p) => arc(turn(p), 0.3),
       onEnd: () => { rest = target; }
     });
   }
@@ -393,9 +421,11 @@
     }
     if (mode === 'ladder') {
       const t = LADDER[level];
-      if (name !== t.name) {
+      // Nollie-Varianten zählen auch für das normale Level, umgekehrt muss ein Nollie-Level wirklich per Nollie kommen
+      const sameTrick = th.result.base === t.base;
+      if (!sameTrick || (t.nollie && !th.result.nollie)) {
         streak = 0; renderCombo();
-        setBanner('Knapp daneben', name, `Ziel: ${t.name}`, 'miss');
+        setBanner('Knapp daneben', name, sameTrick ? 'Nollie: vor dem Wurf die Nose deutlich nach unten kippen' : `Ziel: ${t.name}`, 'miss');
         sfx('miss');
         announce(name);
         return;
@@ -449,10 +479,12 @@
   }
 
   // --- Anzeige-Helfer -----------------------------------------------------------------------
-  const STATUS = { ready: 'Bereit – wirf!', air: 'In der Luft …', demo: 'Board macht vor', replay: 'Replay', off: 'Keine Sensoren' };
+  const STATUS = { ready: 'Bereit – wirf!', nollie: 'Bereit – Nollie!', air: 'In der Luft …', demo: 'Board macht vor', replay: 'Replay', off: 'Keine Sensoren' };
+  let nollieHeld = false; // Nose zeigt gerade nach unten
   function setStatus(s) {
     const el = $('gStatus');
     if (s === 'ready' && !A.isRunning() && !A.isSimulating()) s = 'off';
+    if (s === 'ready' && nollieHeld) s = 'nollie';
     el.dataset.state = s;
     el.textContent = s === 'off' ? 'Keine Sensoren – Sim-Wurf nutzen' : STATUS[s];
   }
@@ -485,7 +517,7 @@
     if (mode === 'ladder' && Math.random() < 0.65) t = LADDER[level];
     else t = A.TRICKS[Math.floor(Math.random() * A.TRICKS.length)];
     const r = A.sollRot(t); // in Sensor-Richtung, damit die Kalibrierung den Namen richtig zurückrechnet
-    if (A.simulate(r.flip, r.shove, r.imp, r.late)) {
+    if (A.simulate(r.flip, r.shove, r.imp, r.late, r.nollie)) {
       $('gSim').disabled = true;
       setTimeout(() => { $('gSim').disabled = false; }, 1500);
     }
@@ -693,6 +725,12 @@
     const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+    if (screen === 'play') {
+      renderDir();
+      const st = $('gStatus').dataset.state;
+      if (A.nollieReady() !== nollieHeld) { nollieHeld = !nollieHeld; if (st === 'ready' || st === 'nollie') setStatus('ready'); }
+    }
 
     // Board
     // Rollen auf Beton: ganz feines Vibrieren statt langsamem Schweben

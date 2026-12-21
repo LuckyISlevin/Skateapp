@@ -5,8 +5,9 @@ Vanilla JS, keine Abhängigkeiten, kein Build.
 ## Ansichten
 - **Spiel** (Standard, `index.html`): realistisches Skateboard (Kicktails, Concave, Achsen, Rollen, Griptape) perspektivisch von schräg oben. Nach der Landung spielt das Board den gemessenen Trick nach (nur die Flugphase, 1,8× Zeitlupe, Slerp zwischen den 60-Hz-Frames), setzt hart auf, federt kurz nach und staubt; Banner und Punkte kommen beim Aufsetzen. „Nochmal ansehen“ zeigt dasselbe in 2,2× Zeitlupe. Animationen laufen physikalisch: konstante Drehgeschwindigkeit bis zum Fangen, Parabel-Höhe, Pop mit kurz hochstehender Nose beim Vormachen. Die Restabweichung zwischen gemessener End-Lage und erkanntem Trick wird über den Wurf verteilt herausgedreht, damit das Board nicht über- oder zurückdreht. Nach Shove-its bleibt das Board gedreht stehen, nach einem Bail dreht es sich zurück auf die Rollen.
   - *Freestyle*: jeder gelandete Trick gibt Punkte, Serie gibt Multiplikator (×2 ab 3, ×3 ab 6 …, max ×5), unsauber = halbe Punkte, Grip unten / halbe Drehung = Bail.
-  - *Trick-Leiter*: 20 Level von Ollie bis Laser Flip, danach vier Late-Tricks. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
+  - *Trick-Leiter*: 30 Level von Ollie bis Laser Flip, danach Late-, Nollie- und Fakie-Tricks. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
   - Stance Regular/Goofy: im Menü und während des Spiels umschaltbar. Falsche Stance spiegelt die Namen (360 Flip ↔ Laser Flip, Kickflip ↔ Heelflip). In der Leiter macht das Board den Trick nach dem Wechsel neu vor.
+  - Fahrtrichtung: Im Freestyle rollt das Board nach jeder ungeraden Zahl an 180ern rückwärts, der nächste Trick heißt dann „Fakie …“, der nächste 180er dreht es zurück. Knopf „Fährt“ dreht es von Hand um. In der Leiter gibt das Level die Richtung vor.
   - Ohne Sensoren (Desktop) erscheint „Sim-Wurf“.
   - Soundeffekte (Web Audio, synthetisch): Rollen mit Fugen-Klacken, Pop, Whoosh pro Umdrehung, Landung, Bail-Schleifen. Lautsprecher-Knopf oben rechts (`flipphone.sound`).
   - Deck-Unterseite: Retro-Sonne, Neon-Gitter, „FLIP“ (Canvas-Textur, affin auf die Unterseite gemappt, in viz.js).
@@ -62,6 +63,8 @@ Trick auswählen, werfen, Soll/Ist pro Achse ansehen, bei sauberem Wurf bestäti
   (sonst wird bei Tre Flips die Shove-Rotation unterschätzt, weil die Hochachse beim Flippen durchs Gerät wandert).
   **Impossible** = ∫ rotationRate.beta (Querachse).
 - **Late-Tricks:** Absprung per Freifall (Handy erst ohne Drehung in der Luft = Ollie) und die Rotation (|ω| ≥ 150 °/s, 2 Samples) beginnt erst ≥ 150 ms (`lateMinMs`) danach → „Late …“ vor dem Trick-Namen (z. B. Late BS Shove-it), +150 Punkte. Bei normalen Würfen startet die Drehung schon in der Hand, die zählen nie als late. Physik: ein frei fliegendes Handy fängt nicht von selbst an zu drehen, die Drehung braucht in der Luft einen zweiten Kontakt (Finger schnippt an). Hält die Hand dabei länger als 100 ms ruhig fest, zählt das als Landung (Ollie).
+- **Nollie:** Nose vor dem Wurf mindestens 20° (`nollieDeg`) unter der Waagrechten, gemessen aus der Gravitation in Ruhe. Mikes 9 bestätigte Würfe lagen bei −2 bis +21°. Rückwärts plus Nollie-Pop = „Switch …“. Nollie-Varianten zählen auch für das normale Leiter-Level. BS/FS und Kick/Heel heißen wie beim normalen Trick (gleiche Drehung).
+- **Umgedreht gehaltenes Handy** (nach einem Shove-it): Die Engine zählt die Drehung um die Hochachse auch zwischen den Würfen mit und rechnet umgedrehte Würfe in die normale Haltung um, sonst wären Kick/Heel und Nollie vertauscht. Ein Tipp aufs Display oder 20 s Pause (`turnedMaxMs`) setzt auf „normal gehalten“. Grenze: Dreht sich der ganze Körper in dieser Zeit um 180°, hält die App das für ein gedrehtes Handy.
 - Runden auf 180°-Schritte (Toleranz ±70°) → Tabelle: Ollie, (360) Shove-it FS/BS, Kickflip, Heelflip, Double,
   Varial Kickflip, Hardflip, Varial Heelflip, Inward Heelflip, 360 Flip, Laser Flip, Impossible, Halb-Rotationen.
 
@@ -71,4 +74,4 @@ Trick auswählen, werfen, Soll/Ist pro Achse ansehen, bei sauberem Wurf bestäti
 - Integration mit ~60 Hz: bei > 1000 °/s ~17° pro Sample, Trapezregel hilft, Restfehler bleibt.
 
 ## Tests
-`node` mit `engine.js` + `sim.js`: 17 Trick-Varianten × 20 Läufe mit Rauschen, alle korrekt erkannt (inkl. Zentripetal-Störung).
+`node test.js`: 32 Trick-Varianten × 20 Läufe mit Rauschen, Wurf-Serien mit umgedrehtem Handy, Namen für Nollie/Fakie/Switch und der Versions-Abgleich.

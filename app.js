@@ -1,10 +1,10 @@
 (function () {
   'use strict';
-  const { TrickEngine, classify, integrateSamples, orientationTrack, DEFAULTS } = window.TrickEngineLib;
+  const { TrickEngine, classify, integrateSamples, orientationTrack, turnRates, DEFAULTS } = window.TrickEngineLib;
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.19';
+  const VERSION = '0.20';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -77,6 +77,9 @@
   // Schnittstelle für die Spiel-Ansicht (game.js): Ereignisse 'land' und 'state'
   const listeners = [];
   let devAnnounce = true;
+  // Fährt das Board rückwärts? Weiß nur das Spiel. In der Dev-Ansicht zählt der gewählte Trick.
+  let fakieSource = () => null;
+  const rideFakie = () => fakieSource() ?? !!(targetId && trickById(targetId).fakie);
   function emit(type, data) { listeners.forEach((fn) => { try { fn(type, data); } catch (err) { console.error(err); } }); }
 
   // --- Sensoren -------------------------------------------------------------------
@@ -163,9 +166,11 @@
       flip: ev.flip, shove: ev.shove, imp: ev.imp, upsideDown: ev.upsideDown, up0: ev.up0,
       airMs: ev.airMs, trigger: ev.trigger, reason: ev.reason, peakGyro: ev.peakGyro,
       takeoffT: ev.takeoffT, late: ev.late, lateMs: ev.lateMs,
+      nollie: ev.nollie, turned: ev.turned, fakie: rideFakie(),
       result: ev.result, label: null, simulated: simActive, version: VERSION,
       samples: ev.samples
     };
+    lastThrow.result = classify(lastThrow, settings); // Fahrtrichtung kennt nur die App, nicht die Engine
     lastThrow.target = targetId;
     $('tgNote').textContent = '';
     if (targetId) {
@@ -223,7 +228,7 @@
     M = axisMatrix();
     history.forEach((t) => {
       if (!t.simulated) {
-        t.samples.forEach((s) => Object.assign(s, mapRaw(s.ra, s.rb, s.rg)));
+        t.samples.forEach((s) => { Object.assign(s, mapRaw(s.ra, s.rb, s.rg)); if (t.turned) turnRates(s); });
         Object.assign(t, integrateSamples(t.samples, t.up0));
       }
       t.result = classify(t, settings);
@@ -274,12 +279,26 @@
     { id: 'late-bs-shove', flip: 0, shove: 180, late: true },
     { id: 'late-fs-shove', flip: 0, shove: -180, late: true },
     { id: 'late-kickflip', flip: 360, shove: 0, late: true },
-    { id: 'late-heelflip', flip: -360, shove: 0, late: true }
+    { id: 'late-heelflip', flip: -360, shove: 0, late: true },
+    // Nollie: Nose vor dem Wurf nach unten kippen
+    { id: 'nollie', flip: 0, shove: 0, nollie: true },
+    { id: 'nollie-bs-shove', flip: 0, shove: 180, nollie: true },
+    { id: 'nollie-fs-shove', flip: 0, shove: -180, nollie: true },
+    { id: 'nollie-kickflip', flip: 360, shove: 0, nollie: true },
+    { id: 'nollie-heelflip', flip: -360, shove: 0, nollie: true },
+    // Fakie: Board fährt rückwärts (z. B. nach einem Shove-it)
+    { id: 'fakie-ollie', flip: 0, shove: 0, fakie: true },
+    { id: 'fakie-bs-shove', flip: 0, shove: 180, fakie: true },
+    { id: 'fakie-fs-shove', flip: 0, shove: -180, fakie: true },
+    { id: 'fakie-kickflip', flip: 360, shove: 0, fakie: true },
+    { id: 'fakie-heelflip', flip: -360, shove: 0, fakie: true }
   ].map((t) => Object.assign(t, {
     imp: t.imp || 0,
-    late: !!t.late,
-    name: classify({ flip: t.flip, shove: t.shove, imp: t.imp || 0, late: !!t.late, upsideDown: false }, { flipSign: 1, shoveSign: 1 }).name
-  }));
+    late: !!t.late, nollie: !!t.nollie, fakie: !!t.fakie
+  })).map((t) => {
+    const { name, base } = classify(Object.assign({ upsideDown: false }, t), { flipSign: 1, shoveSign: 1 });
+    return Object.assign(t, { name, base });
+  });
   const trickById = (id) => TRICKS.find((t) => t.id === id);
   const STATS_KEY = 'flipphone.stats.v1';
   let stats = {};
@@ -296,6 +315,8 @@
     if (t.shove) parts.push(`Shove ${Math.abs(t.shove)}° ${t.shove > 0 ? 'BS' : 'FS'}`);
     if (t.imp) parts.push(`Impossible ${Math.abs(t.imp)}°`);
     if (t.late) parts.push('erst Ollie, dann drehen');
+    if (t.nollie) parts.push('vorher Nose runter');
+    if (t.fakie) parts.push('Board fährt rückwärts');
     return parts.length ? parts.join(' · ') : 'keine Rotation';
   }
 
@@ -321,7 +342,7 @@
   }
 
   // Soll-Rotation in Sensor-Richtung (Kalibrierung berücksichtigen), damit Soll und Ist gleich drehen
-  const sollRot = (t) => ({ flip: t.flip * settings.flipSign, shove: t.shove * settings.shoveSign, imp: t.imp, late: !!t.late });
+  const sollRot = (t) => ({ flip: t.flip * settings.flipSign, shove: t.shove * settings.shoveSign, imp: t.imp, late: !!t.late, nollie: !!t.nollie });
 
   // Ist-Pose aus echtem Wurf: p in [0,1] über die Wurfdauer
   function istPoseAt(th) {
@@ -509,6 +530,7 @@
     detected: th.result && th.result.name, flip: th.flip, shove: th.shove, imp: th.imp,
     flipInt: th.flipInt, shoveInt: th.shoveInt, upsideDown: th.upsideDown, up0: th.up0,
     airMs: th.airMs, peakGyro: th.peakGyro, trigger: th.trigger, simulated: th.simulated,
+    nollie: th.nollie, fakie: th.fakie, turned: th.turned, // turned: up0 ist umgerechnet, die Roh-Samples nicht
     // Rohdaten pro Sample: Zeit, Beschleunigung, Roh-Gyro (vor Mapping)
     samples: th.samples.map((x) => ({ t: x.t, ax: x.ax, ay: x.ay, az: x.az, ra: x.ra, rb: x.rb, rg: x.rg }))
   });
@@ -652,13 +674,13 @@
   // --- Simulator --------------------------------------------------------------
   let simActive = false;
   $('simBtn').addEventListener('click', () => {
-    const [flipDeg, shoveDeg, impDeg, late] = $('simTrick').value.split(',').map(Number);
-    simulate(flipDeg, shoveDeg, impDeg, !!late);
+    const [flipDeg, shoveDeg, impDeg, late, nollie] = $('simTrick').value.split(',').map(Number);
+    simulate(flipDeg, shoveDeg, impDeg, !!late, !!nollie);
   });
-  function simulate(flipDeg, shoveDeg, impDeg, late) {
+  function simulate(flipDeg, shoveDeg, impDeg, late, nollie) {
     if (simActive) return false;
     unlockAudio();
-    const samples = window.TrickSim.simulateThrow({ flipDeg, shoveDeg, impDeg, airMs: Math.abs(flipDeg) > 400 ? 600 : 420, lateMs: late ? 260 : 0, t0: 0 });
+    const samples = window.TrickSim.simulateThrow({ flipDeg, shoveDeg, impDeg, airMs: Math.abs(flipDeg) > 400 ? 600 : 420, lateMs: late ? 260 : 0, pitchDeg: nollie ? -35 : 0, t0: 0 });
     // in Echtzeit abspielen, damit Graph und Status mitlaufen
     const base = performance.now() - samples[0].t;
     let i = 0;
@@ -780,12 +802,17 @@
     if (document.visibilityState === 'hidden') wakeLock = null;
   });
 
+  // Wer aufs Display tippt, hält das Handy wieder richtig herum
+  document.addEventListener('pointerdown', () => engine.resetHeading(), { passive: true });
+
   document.querySelectorAll('[data-version]').forEach((el) => { el.textContent = VERSION; });
 
   window.FlipApp = {
     VERSION, settings, TRICKS, trickById, sollRot, istPoseAt,
     start, simulate, tone, say, unlockAudio, setStance,
     livePose: () => engine.livePose(),
+    nollieReady: () => engine.nollieReady(),
+    setFakieSource: (fn) => { fakieSource = fn; },
     audio: () => audioCtx,
     on: (fn) => listeners.push(fn),
     setDevAnnounce: (b) => { devAnnounce = !!b; },
