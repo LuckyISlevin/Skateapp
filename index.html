@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.17">
-  <link rel="stylesheet" href="game.css?v=0.17">
+  <link rel="stylesheet" href="style.css?v=0.18">
+  <link rel="stylesheet" href="game.css?v=0.18">
 </head>
 <body>
   <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
@@ -32,10 +32,15 @@
         <button id="gFree" class="g-btn g-btn-main" type="button">Freestyle<small>Jeder Trick zählt</small></button>
         <button id="gLadderBtn" class="g-btn g-btn-alt" type="button">Trick-Leiter<small>Level für Level freispielen</small></button>
       </div>
+      <button id="gUpdate" class="g-btn g-btn-sm g-update" type="button" hidden></button>
       <p id="gHint" class="g-hint" role="status"></p>
       <p id="gInstall" class="g-install" hidden>Als App installieren: in Safari <strong>Teilen</strong> → <strong>Zum Home-Bildschirm</strong>. Dann startet Flip Phone im Vollbild ohne Browserleiste.</p>
       <p class="g-small">Handy flach halten, Display oben, Oberkante = Nose. Hülle drauf, über dem Bett üben.</p>
-      <a class="g-devlink" href="#dev">Dev-Ansicht</a>
+      <div class="g-links">
+        <button id="gVersion" class="g-devlink" type="button">Version <span data-version></span> · Update suchen</button>
+        <a class="g-devlink" href="#dev">Dev-Ansicht</a>
+      </div>
+      <p id="gUpdateMsg" class="g-small" role="status"></p>
     </section>
 
     <section id="gLadder" class="g-screen g-ladder" hidden aria-labelledby="gLadderHead">
@@ -83,7 +88,7 @@
   <a class="skip" href="#result">Zum Ergebnis springen</a>
 
   <header class="top">
-    <h1>Flip Phone <span class="tag">Prototyp 0.13</span></h1>
+    <h1>Flip Phone <span class="tag">Prototyp <span data-version></span></span></h1>
     <p id="status" class="status" data-state="off" role="status">Sensoren aus</p>
     <a class="btn dev-game" href="#">Zum Spiel</a>
   </header>
@@ -245,10 +250,10 @@
   </main>
   </div>
 
-  <script src="engine.js?v=0.17"></script>
-  <script src="sim.js?v=0.17"></script>
-  <script src="viz.js?v=0.17"></script>
-  <script src="app.js?v=0.17"></script>
-  <script src="game.js?v=0.17"></script>
+  <script src="engine.js?v=0.18"></script>
+  <script src="sim.js?v=0.18"></script>
+  <script src="viz.js?v=0.18"></script>
+  <script src="app.js?v=0.18"></script>
+  <script src="game.js?v=0.18"></script>
 </body>
 </html>

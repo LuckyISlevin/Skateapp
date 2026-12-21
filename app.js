@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.17';
+  const VERSION = '0.18';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -774,6 +774,8 @@
     if (document.visibilityState === 'visible' && running && !wakeLock) requestWakeLock();
     if (document.visibilityState === 'hidden') wakeLock = null;
   });
+
+  document.querySelectorAll('[data-version]').forEach((el) => { el.textContent = VERSION; });
 
   window.FlipApp = {
     VERSION, settings, TRICKS, trickById, sollRot, istPoseAt,

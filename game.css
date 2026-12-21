@@ -38,7 +38,7 @@ body.is-game { padding: 0; max-width: none; overflow: hidden; overscroll-behavio
 }
 
 /* Menü */
-.g-menu { justify-content: center; align-items: center; text-align: center; gap: 14px;
+.g-menu { justify-content: safe center; overflow-y: auto; align-items: center; text-align: center; gap: 14px;
   background: radial-gradient(ellipse at 50% 30%, rgba(0,0,0,.15), rgba(0,0,0,.72)); }
 .g-logo {
   margin: 0; font-size: clamp(3rem, 17vw, 5.5rem); line-height: .85; font-weight: 900; font-style: italic;
@@ -52,9 +52,13 @@ body.is-game { padding: 0; max-width: none; overflow: hidden; overscroll-behavio
 .g-meta dd { margin: 0; font-weight: 900; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .g-actions { display: grid; gap: 14px; width: min(100%, 340px); margin-top: 6px; }
 .g-actions .g-btn { font-size: 1.4rem; padding: 14px; }
-.g-hint { min-height: 1.2em; margin: 0; color: var(--g-yellow); font-weight: 700; text-shadow: 0 1px 3px #000; }
+.g-hint { margin: 0; color: var(--g-yellow); font-weight: 700; text-shadow: 0 1px 3px #000; }
 .g-small { margin: 0; font-size: .85rem; color: #e9ecef; max-width: 24em; text-shadow: 0 1px 3px #000; }
 .g-devlink { color: #fff; font-size: .9rem; padding: 12px; text-shadow: 0 1px 3px #000; }
+
+.g-links { display: flex; flex-wrap: wrap; justify-content: center; }
+button.g-devlink { font: inherit; font-size: .9rem; background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.g-update { background: var(--g-green); }
 
 /* Trick-Leiter */
 .g-ladder { background: rgba(10,12,15,.82); }
