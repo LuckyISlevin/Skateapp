@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.16">
-  <link rel="stylesheet" href="game.css?v=0.16">
+  <link rel="stylesheet" href="style.css?v=0.17">
+  <link rel="stylesheet" href="game.css?v=0.17">
 </head>
 <body>
   <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
@@ -26,7 +26,7 @@
       <dl class="g-meta">
         <div><dt>Highscore</dt><dd id="gBest">0</dd></div>
         <div><dt>Beste Serie</dt><dd id="gBestStreak">0</dd></div>
-        <div><dt>Trick-Leiter</dt><dd id="gLadderProg">0/16</dd></div>
+        <div><dt>Trick-Leiter</dt><dd id="gLadderProg">0/20</dd></div>
       </dl>
       <div class="g-actions">
         <button id="gFree" class="g-btn g-btn-main" type="button">Freestyle<small>Jeder Trick zählt</small></button>
@@ -211,6 +211,10 @@
           <option value="720,0,0">Double Kickflip</option>
           <option value="0,0,360">Impossible</option>
           <option value="180,0,0">Halber Kickflip</option>
+          <option value="0,180,0,1">Late BS Shove-it</option>
+          <option value="0,-180,0,1">Late FS Shove-it</option>
+          <option value="360,0,0,1">Late Kickflip</option>
+          <option value="-360,0,0,1">Late Heelflip</option>
         </select>
         <button id="simBtn" class="btn" type="button">Simulieren</button>
       </div>
@@ -241,10 +245,10 @@
   </main>
   </div>
 
-  <script src="engine.js?v=0.16"></script>
-  <script src="sim.js?v=0.16"></script>
-  <script src="viz.js?v=0.16"></script>
-  <script src="app.js?v=0.16"></script>
-  <script src="game.js?v=0.16"></script>
+  <script src="engine.js?v=0.17"></script>
+  <script src="sim.js?v=0.17"></script>
+  <script src="viz.js?v=0.17"></script>
+  <script src="app.js?v=0.17"></script>
+  <script src="game.js?v=0.17"></script>
 </body>
 </html>

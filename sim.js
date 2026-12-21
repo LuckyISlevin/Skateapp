@@ -9,7 +9,7 @@
   const G = 9.81;
   const DEG = Math.PI / 180;
 
-  function simulateThrow({ flipDeg = 0, shoveDeg = 0, impDeg = 0, airMs = 400, hz = 60, noise = 0.3, t0 = 0, centripetal = 0 } = {}) {
+  function simulateThrow({ flipDeg = 0, shoveDeg = 0, impDeg = 0, airMs = 400, hz = 60, noise = 0.3, t0 = 0, centripetal = 0, lateMs = 0 } = {}) {
     const dtMs = 1000 / hz;
     const out = [];
     let t = t0;
@@ -21,6 +21,13 @@
 
     // 1) 400 ms ruhig in der Hand (Display oben)
     for (let i = 0; i < 400 / dtMs; i++) push([0, 0, G], [0, 0, 0]);
+
+    // 1b) Late-Trick: erst Ollie. Hand drückt hoch ohne Drehung, dann lateMs Freifall ohne Rotation,
+    //     dann kurzer Kontakt (Finger schnippt das Handy in der Luft an), ab da läuft der Trick wie unten.
+    if (lateMs > 0) {
+      for (let i = 0; i < 80 / dtMs; i++) push([0, 0, G * 1.8], [0, 0, 0]);
+      for (let i = 0; i < lateMs / dtMs; i++) push([0, 0, 0], [0, 0, 0]);
+    }
 
     // 2) Flick (80 ms): Rotation läuft an, Hand beschleunigt
     const flickMs = 80;
@@ -45,7 +52,7 @@
         dPsi * Math.cos(phi * DEG)
       ];
       let acc;
-      if (i < flickSteps) acc = [0, 0, G * 1.8]; // Hand drückt hoch
+      if (i < flickSteps) acc = lateMs > 0 ? [0, 0, G * 1.2] : [0, 0, G * 1.8]; // Hand drückt hoch / Finger schnippt an
       else {
         // Freifall: nur Rauschen + optional Zentripetal-Anteil
         const wr = Math.hypot(...wBody) * DEG;
