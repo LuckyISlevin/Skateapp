@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.18';
+  const VERSION = '0.19';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -441,13 +441,16 @@
   function renderStance() {
     document.querySelectorAll('input[name="stance"]').forEach((r) => { r.checked = r.value === settings.stance; });
   }
-  document.querySelectorAll('input[name="stance"]').forEach((r) => r.addEventListener('change', () => {
-    if (!r.checked || r.value === settings.stance) return;
-    settings.stance = r.value;
+  function setStance(stance) {
+    if (stance === settings.stance) return;
+    settings.stance = stance;
     settings.flipSign *= -1;
     settings.shoveSign *= -1;
     engine.setOptions(settings); persist(); reclassify();
-  }));
+    renderStance();
+    emit('stance', stance);
+  }
+  document.querySelectorAll('input[name="stance"]').forEach((r) => r.addEventListener('change', () => { if (r.checked) setStance(r.value); }));
   renderStance();
   $('tgConfirm').addEventListener('click', confirmTarget);
   $('tgClear').addEventListener('click', () => selectTarget(null));
@@ -456,13 +459,15 @@
   renderTarget();
 
   $('resetCal').addEventListener('click', () => {
-    settings.flipSign = 1; settings.shoveSign = 1; settings.axisCal = {};
+    settings.flipSign = settings.shoveSign = settings.stance === 'goofy' ? -1 : 1; // Grundwerte der aktuellen Stance
+    settings.axisCal = {};
     engine.setOptions(settings); persist(); reclassify();
   });
   $('resetAll').addEventListener('click', () => {
     Object.assign(settings, DEFAULTS, { speak: true, axisMap: 'auto', axisCal: {}, calVersion: 2, stance: 'regular' });
     renderStance();
     engine.setOptions(settings); persist(); fillSettings(); reclassify();
+    emit('stance', settings.stance);
   });
 
   // --- Einstellungen-Formular ------------------------------------------------------
@@ -779,7 +784,7 @@
 
   window.FlipApp = {
     VERSION, settings, TRICKS, trickById, sollRot, istPoseAt,
-    start, simulate, tone, say, unlockAudio,
+    start, simulate, tone, say, unlockAudio, setStance,
     livePose: () => engine.livePose(),
     audio: () => audioCtx,
     on: (fn) => listeners.push(fn),

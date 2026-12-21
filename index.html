@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Flip Phone – Skate-Trick-Spiel</title>
   <meta name="claude:search" content="Web-App-Prototyp, die das Smartphone als Skateboard nutzt und per Bewegungssensoren Tricks wie Kickflip, Heelflip, Shove-it oder 360 Flip erkennt. Mit Live-Sensorgraph, Kalibrierung, Trick-Verlauf und Simulator zum Testen am Desktop. Dunkles, mobiles Layout.">
-  <link rel="stylesheet" href="style.css?v=0.18">
-  <link rel="stylesheet" href="game.css?v=0.18">
+  <link rel="stylesheet" href="style.css?v=0.19">
+  <link rel="stylesheet" href="game.css?v=0.19">
 </head>
 <body>
   <!-- Spiel-Ansicht (Standard). Dev-Ansicht über #dev -->
@@ -28,6 +28,11 @@
         <div><dt>Beste Serie</dt><dd id="gBestStreak">0</dd></div>
         <div><dt>Trick-Leiter</dt><dd id="gLadderProg">0/20</dd></div>
       </dl>
+      <fieldset class="g-stance">
+        <legend>Stance</legend>
+        <label><input type="radio" name="gStance" value="regular"><span>Regular</span></label>
+        <label><input type="radio" name="gStance" value="goofy"><span>Goofy</span></label>
+      </fieldset>
       <div class="g-actions">
         <button id="gFree" class="g-btn g-btn-main" type="button">Freestyle<small>Jeder Trick zählt</small></button>
         <button id="gLadderBtn" class="g-btn g-btn-alt" type="button">Trick-Leiter<small>Level für Level freispielen</small></button>
@@ -73,7 +78,10 @@
         <p id="gBannerSub" class="g-banner-sub"></p>
       </div>
       <div class="g-foot">
-        <p id="gStatus" class="g-status" data-state="ready" role="status">Bereit</p>
+        <div class="g-foot-row">
+          <p id="gStatus" class="g-status" data-state="ready" role="status">Bereit</p>
+          <button id="gStanceBtn" class="g-stance-btn" type="button">Stance: <b></b></button>
+        </div>
         <div class="g-foot-btns">
           <button id="gDemo" class="g-btn g-btn-sm" type="button" hidden>Nochmal vormachen</button>
           <button id="gReplay" class="g-btn g-btn-sm" type="button" disabled>Nochmal ansehen</button>
@@ -250,10 +258,10 @@
   </main>
   </div>
 
-  <script src="engine.js?v=0.18"></script>
-  <script src="sim.js?v=0.18"></script>
-  <script src="viz.js?v=0.18"></script>
-  <script src="app.js?v=0.18"></script>
-  <script src="game.js?v=0.18"></script>
+  <script src="engine.js?v=0.19"></script>
+  <script src="sim.js?v=0.19"></script>
+  <script src="viz.js?v=0.19"></script>
+  <script src="app.js?v=0.19"></script>
+  <script src="game.js?v=0.19"></script>
 </body>
 </html>
