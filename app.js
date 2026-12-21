@@ -4,7 +4,7 @@
   const Viz = window.BoardViz;
   const $ = (id) => document.getElementById(id);
   const STORE = 'flipphone.settings.v3'; // v3: Achsen per Wurf kalibrierbar, alte Kalibrierung verwerfen
-  const VERSION = '0.16';
+  const VERSION = '0.17';
 
   // --- Settings ---------------------------------------------------------------
   const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -162,6 +162,7 @@
       at: new Date().toISOString(),
       flip: ev.flip, shove: ev.shove, imp: ev.imp, upsideDown: ev.upsideDown, up0: ev.up0,
       airMs: ev.airMs, trigger: ev.trigger, reason: ev.reason, peakGyro: ev.peakGyro,
+      takeoffT: ev.takeoffT, late: ev.late, lateMs: ev.lateMs,
       result: ev.result, label: null, simulated: simActive, version: VERSION,
       samples: ev.samples
     };
@@ -268,10 +269,16 @@
     { id: 'laser-flip', flip: -360, shove: -360 },
     { id: 'double-kickflip', flip: 720, shove: 0 },
     { id: 'double-heelflip', flip: -720, shove: 0 },
-    { id: 'impossible', flip: 0, shove: 0, imp: 360 }
+    { id: 'impossible', flip: 0, shove: 0, imp: 360 },
+    // Late-Tricks: erst Ollie, Rotation erst in der Luft
+    { id: 'late-bs-shove', flip: 0, shove: 180, late: true },
+    { id: 'late-fs-shove', flip: 0, shove: -180, late: true },
+    { id: 'late-kickflip', flip: 360, shove: 0, late: true },
+    { id: 'late-heelflip', flip: -360, shove: 0, late: true }
   ].map((t) => Object.assign(t, {
     imp: t.imp || 0,
-    name: classify({ flip: t.flip, shove: t.shove, imp: t.imp || 0, upsideDown: false }, { flipSign: 1, shoveSign: 1 }).name
+    late: !!t.late,
+    name: classify({ flip: t.flip, shove: t.shove, imp: t.imp || 0, late: !!t.late, upsideDown: false }, { flipSign: 1, shoveSign: 1 }).name
   }));
   const trickById = (id) => TRICKS.find((t) => t.id === id);
   const STATS_KEY = 'flipphone.stats.v1';
@@ -288,6 +295,7 @@
     if (t.flip) parts.push(`Flip ${Math.abs(t.flip)}° ${t.flip > 0 ? 'Kick' : 'Heel'}`);
     if (t.shove) parts.push(`Shove ${Math.abs(t.shove)}° ${t.shove > 0 ? 'BS' : 'FS'}`);
     if (t.imp) parts.push(`Impossible ${Math.abs(t.imp)}°`);
+    if (t.late) parts.push('erst Ollie, dann drehen');
     return parts.length ? parts.join(' · ') : 'keine Rotation';
   }
 
@@ -313,7 +321,7 @@
   }
 
   // Soll-Rotation in Sensor-Richtung (Kalibrierung berücksichtigen), damit Soll und Ist gleich drehen
-  const sollRot = (t) => ({ flip: t.flip * settings.flipSign, shove: t.shove * settings.shoveSign, imp: t.imp });
+  const sollRot = (t) => ({ flip: t.flip * settings.flipSign, shove: t.shove * settings.shoveSign, imp: t.imp, late: !!t.late });
 
   // Ist-Pose aus echtem Wurf: p in [0,1] über die Wurfdauer
   function istPoseAt(th) {
@@ -639,13 +647,13 @@
   // --- Simulator --------------------------------------------------------------
   let simActive = false;
   $('simBtn').addEventListener('click', () => {
-    const [flipDeg, shoveDeg, impDeg] = $('simTrick').value.split(',').map(Number);
-    simulate(flipDeg, shoveDeg, impDeg);
+    const [flipDeg, shoveDeg, impDeg, late] = $('simTrick').value.split(',').map(Number);
+    simulate(flipDeg, shoveDeg, impDeg, !!late);
   });
-  function simulate(flipDeg, shoveDeg, impDeg) {
+  function simulate(flipDeg, shoveDeg, impDeg, late) {
     if (simActive) return false;
     unlockAudio();
-    const samples = window.TrickSim.simulateThrow({ flipDeg, shoveDeg, impDeg, airMs: Math.abs(flipDeg) > 400 ? 600 : 420, t0: 0 });
+    const samples = window.TrickSim.simulateThrow({ flipDeg, shoveDeg, impDeg, airMs: Math.abs(flipDeg) > 400 ? 600 : 420, lateMs: late ? 260 : 0, t0: 0 });
     // in Echtzeit abspielen, damit Graph und Status mitlaufen
     const base = performance.now() - samples[0].t;
     let i = 0;

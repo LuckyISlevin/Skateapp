@@ -5,7 +5,7 @@ Vanilla JS, keine Abhängigkeiten, kein Build.
 ## Ansichten
 - **Spiel** (Standard, `index.html`): realistisches Skateboard (Kicktails, Concave, Achsen, Rollen, Griptape) perspektivisch von schräg oben. Nach der Landung spielt das Board den gemessenen Trick nach (nur die Flugphase, 1,8× Zeitlupe, Slerp zwischen den 60-Hz-Frames), setzt hart auf, federt kurz nach und staubt; Banner und Punkte kommen beim Aufsetzen. „Nochmal ansehen“ zeigt dasselbe in 2,2× Zeitlupe. Animationen laufen physikalisch: konstante Drehgeschwindigkeit bis zum Fangen, Parabel-Höhe, Pop mit kurz hochstehender Nose beim Vormachen. Die Restabweichung zwischen gemessener End-Lage und erkanntem Trick wird über den Wurf verteilt herausgedreht, damit das Board nicht über- oder zurückdreht. Nach Shove-its bleibt das Board gedreht stehen, nach einem Bail dreht es sich zurück auf die Rollen.
   - *Freestyle*: jeder gelandete Trick gibt Punkte, Serie gibt Multiplikator (×2 ab 3, ×3 ab 6 …, max ×5), unsauber = halbe Punkte, Grip unten / halbe Drehung = Bail.
-  - *Trick-Leiter*: 16 Level von Ollie bis Laser Flip. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
+  - *Trick-Leiter*: 20 Level von Ollie bis Laser Flip, danach vier Late-Tricks. Das Board macht den Ziel-Trick vor, dann wirfst du. Level gilt beim ersten Treffer als geschafft und schaltet das nächste frei, Sterne bei 1/3/5 Treffern. Fortschritt in localStorage (`flipphone.game.v1`).
   - Ohne Sensoren (Desktop) erscheint „Sim-Wurf“.
   - Soundeffekte (Web Audio, synthetisch): Rollen mit Fugen-Klacken, Pop, Whoosh pro Umdrehung, Landung, Bail-Schleifen. Lautsprecher-Knopf oben rechts (`flipphone.sound`).
   - Deck-Unterseite: Retro-Sonne, Neon-Gitter, „FLIP“ (Canvas-Textur, affin auf die Unterseite gemappt, in viz.js).
@@ -60,6 +60,7 @@ Trick auswählen, werfen, Soll/Ist pro Achse ansehen, bei sauberem Wurf bestäti
   **Shove** = Drehung der Nose um die Hochachse, **Flip** = Drehung des Grips um die Längsachse, beides aus der per Quaternion integrierten Orientierung (robust bei 360 Flips). Die reinen Raten-Integrale werden zur Diagnose mitgeführt (flipInt/shoveInt).
   (sonst wird bei Tre Flips die Shove-Rotation unterschätzt, weil die Hochachse beim Flippen durchs Gerät wandert).
   **Impossible** = ∫ rotationRate.beta (Querachse).
+- **Late-Tricks:** Absprung per Freifall (Handy erst ohne Drehung in der Luft = Ollie) und die Rotation (|ω| ≥ 150 °/s, 2 Samples) beginnt erst ≥ 150 ms (`lateMinMs`) danach → „Late …“ vor dem Trick-Namen (z. B. Late BS Shove-it), +150 Punkte. Bei normalen Würfen startet die Drehung schon in der Hand, die zählen nie als late. Physik: ein frei fliegendes Handy fängt nicht von selbst an zu drehen, die Drehung braucht in der Luft einen zweiten Kontakt (Finger schnippt an). Hält die Hand dabei länger als 100 ms ruhig fest, zählt das als Landung (Ollie).
 - Runden auf 180°-Schritte (Toleranz ±70°) → Tabelle: Ollie, (360) Shove-it FS/BS, Kickflip, Heelflip, Double,
   Varial Kickflip, Hardflip, Varial Heelflip, Inward Heelflip, 360 Flip, Laser Flip, Impossible, Halb-Rotationen.
 

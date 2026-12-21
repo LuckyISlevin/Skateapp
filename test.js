@@ -18,6 +18,12 @@ const cases = [
   ['Halber Kickflip (180°)', { flipDeg: 180 }],
   ['Kickflip', { flipDeg: 360, centripetal: 0.02 }],
   ['360 Flip (Tre Flip)', { flipDeg: 360, shoveDeg: 360, airMs: 300, centripetal: 0.03 }],
+  ['Late BS Shove-it', { shoveDeg: 180, lateMs: 250 }],
+  ['Late FS Shove-it', { shoveDeg: -180, lateMs: 300 }],
+  ['Late Kickflip', { flipDeg: 360, lateMs: 250 }],
+  ['Late Heelflip', { flipDeg: -360, lateMs: 200, centripetal: 0.02 }],
+  ['Late 360 Flip (Tre Flip)', { flipDeg: 360, shoveDeg: 360, lateMs: 250 }],
+  ['Ollie', { lateMs: 300 }],
 ];
 let fail = 0;
 for (let run = 0; run < 20; run++) for (const [exp, p] of cases) {
@@ -26,6 +32,6 @@ for (let run = 0; run < 20; run++) for (const [exp, p] of cases) {
   for (const s of simulateThrow(p)) e.push(s);
   const got = res ? res.result.name : '(nix)';
   if (got !== exp) { fail++; if (run === 0 || fail < 15) console.log('FAIL', exp, '->', got, res && { f: res.flip.toFixed(0), s: res.shove.toFixed(0), i: res.imp.toFixed(0), up: res.upsideDown, air: res.airMs.toFixed(0), trig: res.trigger }); }
-  else if (run === 0) console.log('ok  ', exp.padEnd(22), { f: res.flip.toFixed(0), s: res.shove.toFixed(0), i: res.imp.toFixed(0), air: res.airMs.toFixed(0), trig: res.trigger, notes: res.result.notes.join('; ') });
+  else if (run === 0) console.log('ok  ', exp.padEnd(22), { f: res.flip.toFixed(0), s: res.shove.toFixed(0), i: res.imp.toFixed(0), air: res.airMs.toFixed(0), trig: res.trigger, late: Math.round(res.lateMs), notes: res.result.notes.join('; ') });
 }
 console.log('fails', fail, 'of', 20 * cases.length);

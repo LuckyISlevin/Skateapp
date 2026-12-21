@@ -31,6 +31,7 @@
     cooldownMs: 700,
     tolDeg: 70,            // Toleranz beim Runden auf 180°-Schritte
     impDeadDeg: 135,       // |Impossible| darunter = keine Impossible-Rotation (Wackeln)
+    lateMinMs: 150,        // Late-Trick: so lange nach dem Absprung (Freifall) noch keine Rotation = erst Ollie, dann Trick
     flipSign: 1,           // +1: positive Längsrotation = Kickflip (per Kalibrierung setzen)
     shoveSign: 1           // +1: positive Hochachsen-Rotation = BS (per Kalibrierung setzen)
   };
@@ -68,6 +69,7 @@
     const notes = [];
     if (!fq.clean || !sq.clean || !iq.clean) notes.push('Rotation nicht sauber auf 180°-Schritten');
     if (r.upsideDown) notes.push('Grip unten gelandet');
+    if (r.late) notes.push(`Rotation erst ${Math.round(r.lateMs)} ms nach dem Absprung`);
 
     const shoveDir = s > 0 ? 'BS' : 'FS';
     const absS = Math.abs(s), absF = Math.abs(f), absI = Math.abs(i);
@@ -97,7 +99,25 @@
       else name = `${prefix}${flipBase} + ${shoveDir} ${shoveName(absS)}`;
     }
 
-    return { name, flipN: f, shoveN: s, impN: i, clean: fq.clean && sq.clean && iq.clean, notes };
+    // Late: erst Ollie (Absprung ohne Drehung), dann der Trick. Nur für ganze Tricks mit Rotation.
+    const late = !!r.late && (f !== 0 || s !== 0 || i !== 0) && !name.startsWith('Halb');
+    if (late) name = 'Late ' + name;
+
+    return { name, flipN: f, shoveN: s, impN: i, late, clean: fq.clean && sq.clean && iq.clean, notes };
+  }
+
+  // Wann beginnt die Rotation, gemessen ab dem Absprung? Rotationsbeginn = erste 2 Samples in Folge
+  // mit |ω| >= spinStartGyro. Late nur bei Freifall-Absprung: dann war das Handy schon ohne Drehung
+  // in der Luft (Ollie), bevor der Trick kam. Bei normalen Würfen startet die Drehung schon in der Hand.
+  function lateInfo(samples, takeoffT, trigger, opts) {
+    const o = Object.assign({}, DEFAULTS, opts);
+    const g = (x) => x.gMag ?? Math.hypot(x.alpha || 0, x.beta || 0, x.gamma || 0);
+    let onsetT = null;
+    for (let k = 0; k + 1 < samples.length; k++) {
+      if (g(samples[k]) >= o.spinStartGyro && g(samples[k + 1]) >= o.spinStartGyro) { onsetT = samples[k].t; break; }
+    }
+    const lateMs = onsetT === null ? 0 : Math.max(0, onsetT - takeoffT);
+    return { lateMs, late: trigger === 'freefall' && onsetT !== null && lateMs >= o.lateMinMs };
   }
 
   // --- Integration (auch offline nutzbar, z. B. nach Achsen-Kalibrierung) -------
@@ -375,6 +395,8 @@
         up0: c.up0,
         airMs, reason, trigger: c.trigger,
         peakGyro: c.peakGyro, minAcc: c.minAcc,
+        takeoffT: c.takeoffT,
+        ...lateInfo(c.samples, c.takeoffT, c.trigger, o),
         samples: c.samples
       };
       raw.result = classify(raw, o);
@@ -382,7 +404,7 @@
     }
   }
 
-  const api = { TrickEngine, classify, integrateSamples, orientationTrack, DEFAULTS };
+  const api = { TrickEngine, classify, lateInfo, integrateSamples, orientationTrack, DEFAULTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TrickEngineLib = api;
 })(typeof window !== 'undefined' ? window : globalThis);

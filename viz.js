@@ -48,8 +48,11 @@
   const ry = (a) => [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]];
   const rz = (a) => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]];
 
-  // Soll-Pose: Shove um Welt-Hochachse, Flip um Board-Längsachse, Impossible um Querachse
+  // Soll-Pose: Shove um Welt-Hochachse, Flip um Board-Längsachse, Impossible um Querachse.
+  // Late-Tricks: im ersten Teil der Airtime nur Ollie (keine Drehung), danach der ganze Trick.
+  const LATE_FRAC = 0.4;
   function trickPose(t, p) {
+    if (t.late) p = Math.max(0, Math.min(1, (p - LATE_FRAC) / (1 - LATE_FRAC)));
     return matPose(mul(mul(rz((t.shove || 0) * p * DEG), ry((t.flip || 0) * p * DEG)), rx((t.imp || 0) * p * DEG)));
   }
 

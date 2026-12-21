@@ -32,15 +32,16 @@
 
   // Reihenfolge der Trick-Leiter (leicht -> schwer)
   const LADDER = ['ollie', 'bs-shove', 'fs-shove', 'bs-360-shove', 'fs-360-shove', 'kickflip', 'heelflip', 'impossible',
-    'varial-kickflip', 'varial-heelflip', 'hardflip', 'inward-heelflip', 'double-kickflip', 'double-heelflip', 'tre-flip', 'laser-flip']
+    'varial-kickflip', 'varial-heelflip', 'hardflip', 'inward-heelflip', 'double-kickflip', 'double-heelflip', 'tre-flip', 'laser-flip',
+    'late-bs-shove', 'late-fs-shove', 'late-kickflip', 'late-heelflip'] // Late-Tricks hinten angehängt, damit gespeicherter Fortschritt passt
     .map((id) => A.trickById(id)).filter(Boolean);
 
-  // Punkte aus der Rotation (in 180°-Schritten), Kombi-Tricks bekommen einen Bonus
-  function pointsFor(f, s, i) {
+  // Punkte aus der Rotation (in 180°-Schritten), Kombi-Tricks und Late-Tricks bekommen einen Bonus
+  function pointsFor(f, s, i, late) {
     f = Math.abs(f); s = Math.abs(s); i = Math.abs(i);
-    return 50 + 100 * f + 50 * s + 125 * i + (f && s ? 100 : 0);
+    return 50 + 100 * f + 50 * s + 125 * i + (f && s ? 100 : 0) + (late ? 150 : 0);
   }
-  const trickPoints = (t) => pointsFor(t.flip / 180, t.shove / 180, t.imp / 180);
+  const trickPoints = (t) => pointsFor(t.flip / 180, t.shove / 180, t.imp / 180, t.late);
   const landedCount = (t) => save.ladder[t.id] || 0;
   const starsOf = (n) => (n >= 5 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0);
   const starText = (n) => '★'.repeat(starsOf(n)) + '☆'.repeat(3 - starsOf(n));
@@ -209,14 +210,18 @@
     setBanner('Schau zu', t.name, `${trickPoints(t)} Punkte`, 'info');
     setStatus('demo');
     const rest0 = rest;
-    const big = Math.abs(rot.flip) > 400 || Math.abs(rot.shove) > 400 || Math.abs(rot.imp) > 400;
+    const big = rot.late || Math.abs(rot.flip) > 400 || Math.abs(rot.shove) > 400 || Math.abs(rot.imp) > 400;
     const ROLL = 380, AIR = big ? 900 : 760, dur = ROLL + AIR + LAND_MS;
     const tA = ROLL / dur, tB = (ROLL + AIR) / dur;
     const CATCH = 0.86; // Füße fangen das Board kurz vor dem Aufsetzen
     const end = M3.mul(rest0, M3.of(Viz.trickPose(rot, 1)));
     playAnim({
       kind: 'demo', dur, touch: tB, lift: tA,
-      onLift: () => { Sound.pop(); Sound.whoosh(0.03, AIR * CATCH / 1000, spins(rot.flip, rot.shove, rot.imp)); },
+      onLift: () => {
+        Sound.pop();
+        const w0 = rot.late ? 0.4 * AIR * CATCH / 1000 : 0.03; // Late: Drehung erst nach der Ollie-Phase
+        Sound.whoosh(w0, AIR * CATCH / 1000 - w0, spins(rot.flip, rot.shove, rot.imp));
+      },
       poseAt: (p) => {
         if (p <= tA) return M3.pose(rest0);
         if (p >= tB) return M3.pose(end);
@@ -260,7 +265,7 @@
   function judge(th) {
     const r = th.result;
     const bail = th.upsideDown || Math.abs(r.flipN) % 2 === 1 || Math.abs(r.impN) % 2 === 1;
-    return { bail, clean: r.clean, pts: pointsFor(r.flipN, r.shoveN, r.impN) };
+    return { bail, clean: r.clean, pts: pointsFor(r.flipN, r.shoveN, r.impN, r.late) };
   }
 
   function onThrow(th) {
@@ -283,13 +288,15 @@
   // Nur das Flugfenster (Rotation läuft) wird gezeigt, nicht die Hand-Phase davor und das Fangen danach.
   // Die gemessene Endlage weicht etwas vom erkannten Trick ab (Fangen, Integrationsfehler); diese
   // Abweichung wird über den Flug verteilt herausgedreht, damit das Board exakt in der Trick-Endlage landet.
-  function airWindow(samples) {
+  function airWindow(samples, th) {
     const g = (x) => x.gMag ?? Math.hypot(x.alpha || 0, x.beta || 0, x.gamma || 0);
     let a = samples.findIndex((x) => g(x) >= 150);
     let b = samples.length - 1;
     while (b > 0 && g(samples[b]) < 120) b--;
     if (a < 0 || samples[b].t - samples[a].t < 120) { a = 0; b = samples.length - 1; }
-    return [samples[a].t, samples[b].t];
+    // Late-Trick: Replay ab dem Absprung, sonst fehlt die Ollie-Phase vor der Drehung
+    const tA = th && th.result && th.result.late && th.takeoffT != null ? Math.max(samples[0].t, Math.min(samples[a].t, th.takeoffT)) : samples[a].t;
+    return [tA, samples[b].t];
   }
 
   function replay(th, opts = {}) {
@@ -301,12 +308,12 @@
     const meas = A.istPoseAt(th);
     let at, tA, tB;
     if (meas && meas.atTime && th.samples.length > 1) {
-      [tA, tB] = airWindow(th.samples);
+      [tA, tB] = airWindow(th.samples, th);
       at = meas.atTime;
     } else { // Fallback: idealer Trick aus dem Ergebnis
       const fs = A.settings.flipSign, ss = A.settings.shoveSign;
       tA = 0; tB = th.airMs || 500;
-      at = (t) => Viz.trickPose({ flip: r.flipN * 180 * fs, shove: r.shoveN * 180 * ss, imp: r.impN * 180 }, t / tB);
+      at = (t) => Viz.trickPose({ flip: r.flipN * 180 * fs, shove: r.shoveN * 180 * ss, imp: r.impN * 180, late: r.late }, t / tB);
     }
     const span = tB - tA;
     const corr = M3.axisAngle(M3.mul(ideal, M3.T(M3.of(at(tB)))));
@@ -320,7 +327,11 @@
     else setBanner('', '', '', '');
     playAnim({
       kind: 'replay', dur, touch: tTouch, lift: 0,
-      onLift: () => { Sound.pop(); Sound.whoosh(0.03, AIR / 1000, spins(r.flipN * 180, r.shoveN * 180, r.impN * 180)); },
+      onLift: () => {
+        Sound.pop();
+        const w0 = r.late && th.lateMs ? Math.min(0.7, th.lateMs / span) * AIR / 1000 : 0.03;
+        Sound.whoosh(w0, AIR / 1000 - w0, spins(r.flipN * 180, r.shoveN * 180, r.impN * 180));
+      },
       poseAt: (p) => {
         if (p >= tTouch) return M3.pose(endRest);
         const u = p / tTouch;
@@ -451,7 +462,7 @@
     if (mode === 'ladder' && Math.random() < 0.65) t = LADDER[level];
     else t = A.TRICKS[Math.floor(Math.random() * A.TRICKS.length)];
     const r = A.sollRot(t); // in Sensor-Richtung, damit die Kalibrierung den Namen richtig zurückrechnet
-    if (A.simulate(r.flip, r.shove, r.imp)) {
+    if (A.simulate(r.flip, r.shove, r.imp, r.late)) {
       $('gSim').disabled = true;
       setTimeout(() => { $('gSim').disabled = false; }, 1500);
     }
