@@ -35,3 +35,11 @@ for (let run = 0; run < 20; run++) for (const [exp, p] of cases) {
   else if (run === 0) console.log('ok  ', exp.padEnd(22), { f: res.flip.toFixed(0), s: res.shove.toFixed(0), i: res.imp.toFixed(0), air: res.airMs.toFixed(0), trig: res.trigger, late: Math.round(res.lateMs), notes: res.result.notes.join('; ') });
 }
 console.log('fails', fail, 'of', 20 * cases.length);
+
+// Version muss überall gleich sein, sonst greift die Update-Prüfung nicht
+const read = (f) => require('fs').readFileSync(require('path').join(__dirname, f), 'utf8');
+const versions = [JSON.parse(read('version.json')).version, read('app.js').match(/VERSION = '([\d.]+)'/)[1],
+  read('sw.js').match(/flipphone-v([\d.]+)/)[1], ...[...read('index.html').matchAll(/\?v=([\d.]+)/g)].map((m) => m[1])];
+const sameVersion = new Set(versions).size === 1;
+console.log(sameVersion ? 'OK  ' : 'FAIL', 'Version überall gleich:', [...new Set(versions)].join(', '));
+if (!sameVersion) process.exitCode = 1;

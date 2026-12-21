@@ -13,7 +13,7 @@ Vanilla JS, keine Abhängigkeiten, kein Build.
 
 ## Web-App (Homescreen)
 In Safari **Teilen → Zum Home-Bildschirm**: startet im Vollbild ohne Browserleiste (`manifest.webmanifest`, Icons in `icons/`).
-`sw.js` cached die App (Netz zuerst, offline die zuletzt geladene Version). Bei Änderungen `CACHE` in `sw.js` und `?v=` hochzählen.
+`sw.js` cached die App (Netz zuerst, offline die zuletzt geladene Version). Die App prüft beim Start und bei jeder Rückkehr `version.json` und bietet im Menü ein Update an. Bei Änderungen die Version an vier Stellen hochzählen: `version.json`, `VERSION` in `app.js`, `CACHE` in `sw.js` und `?v=` in `index.html` (`node test.js` prüft, ob alle gleich sind).
 
 ## GitHub-Logs
 Dev-Ansicht → Verlauf → „GitHub-Logs“: Fine-grained Token (nur dieses Repo, *Contents: Read and write*) eintragen.

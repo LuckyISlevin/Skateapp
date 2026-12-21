@@ -709,9 +709,50 @@
   const standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   $('gInstall').hidden = standalone || !isIOS;
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Modus weiter */ });
   }
+
+  // --- Aktualisierung ---------------------------------------------------------------------------
+  // iOS holt die Web-App oft nur aus dem Hintergrund, ohne neu zu laden. Darum beim Start und bei
+  // jeder Rückkehr version.json prüfen und im Menü einen Update-Knopf zeigen.
+  const newer = (a, b) => { // '0.18' neuer als '0.9'?
+    const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  };
+  const updateBtn = $('gUpdate'), updateMsg = $('gUpdateMsg');
+  async function checkUpdate(manual) {
+    if (manual) updateMsg.textContent = 'Suche …';
+    try {
+      const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      const { version } = await res.json();
+      const found = newer(version, A.VERSION);
+      updateBtn.hidden = !found;
+      if (found) updateBtn.textContent = `Auf ${version} aktualisieren`;
+      if (manual) updateMsg.textContent = found ? `Version ${version} ist da.` : 'Du hast die neueste Version.';
+    } catch (_) {
+      if (manual) updateMsg.textContent = 'Prüfung fehlgeschlagen. Bist du online?';
+    }
+  }
+  updateBtn.addEventListener('click', async () => {
+    updateBtn.disabled = true;
+    updateMsg.textContent = 'Lade neue Version …';
+    try {
+      // version.json geht am Service Worker vorbei: scheitert offline, statt aus dem Cache „Erfolg“ zu melden
+      await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(location.pathname, { cache: 'reload' }); // HTTP-Cache der Seite erneuern
+      if (!res.ok) throw new Error(res.status);
+      location.reload();
+    } catch (_) {
+      updateBtn.disabled = false;
+      updateMsg.textContent = 'Laden fehlgeschlagen. Bist du online?';
+    }
+  });
+  $('gVersion').addEventListener('click', () => checkUpdate(true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  checkUpdate();
 
   // --- Start ------------------------------------------------------------------------------------
   show('menu');
