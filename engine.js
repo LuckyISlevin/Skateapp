@@ -32,6 +32,8 @@
     tolDeg: 70,            // Toleranz beim Runden auf 180°-Schritte
     impDeadDeg: 135,       // |Impossible| darunter = keine Impossible-Rotation (Wackeln)
     lateMinMs: 150,        // Late-Trick: so lange nach dem Absprung (Freifall) noch keine Rotation = erst Ollie, dann Trick
+    nollieDeg: 20,         // Nollie: Nose vor dem Wurf mindestens so weit unter der Waagrechten (echte Ollie-Würfe: −2 bis +21°)
+    turnedMaxMs: 20000,    // so lange nach der letzten Landung gilt die mitgezählte Handy-Drehung noch
     flipSign: 1,           // +1: positive Längsrotation = Kickflip (per Kalibrierung setzen)
     shoveSign: 1           // +1: positive Hochachsen-Rotation = BS (per Kalibrierung setzen)
   };
@@ -100,10 +102,19 @@
     }
 
     // Late: erst Ollie (Absprung ohne Drehung), dann der Trick. Nur für ganze Tricks mit Rotation.
-    const late = !!r.late && (f !== 0 || s !== 0 || i !== 0) && !name.startsWith('Halb');
+    const half = name.startsWith('Halb');
+    const late = !!r.late && (f !== 0 || s !== 0 || i !== 0) && !half;
     if (late) name = 'Late ' + name;
 
-    return { name, flipN: f, shoveN: s, impN: i, late, clean: fq.clean && sq.clean && iq.clean, notes };
+    // Pop und Fahrtrichtung: Nose-Pop = Nollie, rückwärts = Fakie, rückwärts mit Nose-Pop = Switch
+    const base = name;
+    const nollie = !!r.nollie, fakie = !!r.fakie;
+    if (!half) {
+      if (nollie && !fakie) name = name === 'Ollie' ? 'Nollie' : 'Nollie ' + name;
+      else if (fakie) name = (nollie ? 'Switch ' : 'Fakie ') + name;
+    }
+
+    return { name, base, nollie, fakie, flipN: f, shoveN: s, impN: i, late, clean: fq.clean && sq.clean && iq.clean, notes };
   }
 
   // Wann beginnt die Rotation, gemessen ab dem Absprung? Rotationsbeginn = erste 2 Samples in Folge
@@ -118,6 +129,17 @@
     }
     const lateMs = onsetT === null ? 0 : Math.max(0, onsetT - takeoffT);
     return { lateMs, late: trigger === 'freefall' && onsetT !== null && lateMs >= o.lateMinMs };
+  }
+
+  // Halbe Drehung um die Hochachse: rechnet Sensorwerte eines umgedreht gehaltenen Handys
+  // (Oberkante zeigt zum Körper, z. B. nach einem Shove-it) in die normale Haltung um.
+  const turnVec = (v) => [-v[0], -v[1], v[2]];
+  const turnRates = (s) => Object.assign(s, { beta: -s.beta, gamma: -s.gamma });
+  const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
+  // Neigung der Nose in Grad gegen die Waagrechte, negativ = Nose unten. up mit z >= 0.
+  function pitchOf(up) {
+    const u = normalize(up);
+    return Math.asin(Math.max(-1, Math.min(1, u[2] < 0 ? -u[1] : u[1]))) / DEG;
   }
 
   // --- Integration (auch offline nutzbar, z. B. nach Achsen-Kalibrierung) -------
@@ -277,6 +299,39 @@
       this.calmSince = null;
       this.cooldownUntil = 0;
       this.cur = null;
+      this.prev = null;
+      this.resetHeading();
+    }
+
+    // Handy liegt wieder normal in der Hand (z. B. nach einem Tipp aufs Display)
+    resetHeading() { this.heading = 0; this.lastLandT = null; }
+
+    // Drehung des Handys in der Hand zwischen den Würfen mitzählen. Nach einem Shove-it liegt es umgedreht
+    // in der Hand: ohne diese Info käme der nächste Kickflip als Heelflip raus.
+    _trackHeading(s) {
+      const p = this.prev;
+      this.prev = s;
+      if (p && this.lastLandT !== null) {
+        let dt = (s.t - p.t) / 1000;
+        if (!(dt > 0) || dt > 0.05) dt = 1 / 60;
+        let up = this.refUp[2] < 0 ? this.refUp.map((x) => -x) : this.refUp;
+        if (Math.abs(s.aMag - G) < 2) up = [s.ax, s.ay, s.az].map((x) => x / s.aMag * (s.az < 0 ? -1 : 1));
+        this.heading += dot([(s.beta + p.beta) / 2, (s.gamma + p.gamma) / 2, (s.alpha + p.alpha) / 2], up) * dt;
+        // In Ruhe langsam auf die nächste 180°-Lage ziehen (Sensor-Drift, leicht mitgedrehter Körper)
+        if (s.gMag < 20) this.heading += (Math.round(this.heading / 180) * 180 - this.heading) * Math.min(1, dt / 2);
+      }
+      s.heading = this.heading;
+    }
+
+    _isTurned(heading, t) {
+      return this.lastLandT !== null && t - this.lastLandT <= this.opts.turnedMaxMs && Math.abs(wrap180(heading)) > 120;
+    }
+
+    // Liegt das Handy gerade mit der Nose nach unten in der Hand? (Anzeige „Nollie“)
+    nollieReady() {
+      if (this.state !== 'idle' || !this.hasRef || !this.prev) return false;
+      const p = pitchOf(this.refUp);
+      return (this._isTurned(this.heading, this.prev.t) ? -p : p) <= -this.opts.nollieDeg;
     }
 
     /**
@@ -286,6 +341,7 @@
       const o = this.opts;
       s.aMag = Math.hypot(s.ax, s.ay, s.az);
       s.gMag = Math.hypot(s.alpha, s.beta, s.gamma);
+      if (this.state !== 'air') this._trackHeading(s);
       this.buf.push(s);
       while (this.buf.length && s.t - this.buf[0].t > o.preBufferMs + 200) this.buf.shift();
 
@@ -346,11 +402,15 @@
       }
       this.state = 'air';
       this.calmSince = null;
+      const startHeading = this.buf[startIdx].heading || 0; // vor dem Wurf, ohne die schon laufende Trick-Drehung
+      const turned = this._isTurned(startHeading, takeoffT);
+      const up0 = this.refUp[2] < 0 ? this.refUp.map((x) => -x) : this.refUp;
       this.cur = {
         trigger,
         takeoffT,
         startT: this.buf[startIdx].t,
-        ...newAcc(this.refUp),
+        startHeading, turned,
+        ...newAcc(turned ? turnVec(up0) : up0),
         peakGyro: 0,
         minAcc: Infinity,
         samples: []
@@ -371,7 +431,10 @@
 
     _integrate(s) {
       const c = this.cur;
-      c.samples.push(Object.assign({}, s));
+      s = Object.assign({}, s);
+      delete s.heading;
+      if (c.turned) turnRates(s);
+      c.samples.push(s);
       c.peakGyro = Math.max(c.peakGyro, s.gMag);
       c.minAcc = Math.min(c.minAcc, s.aMag);
       step(c, s);
@@ -385,6 +448,9 @@
       this.cooldownUntil = landT + o.cooldownMs;
       this.cur = null;
       this.ffSince = this.spinSince = this.calmSince = null;
+      this.heading = wrap180(c.startHeading + c.psi);
+      this.lastLandT = landT;
+      this.prev = null;
 
       if (airMs < o.minAirMs) {
         this.onEvent({ type: 'discard', reason: 'zu kurz', airMs });
@@ -393,6 +459,8 @@
       const raw = {
         ...summarize(c),
         up0: c.up0,
+        turned: c.turned,
+        nollie: pitchOf(c.up0) <= -o.nollieDeg,
         airMs, reason, trigger: c.trigger,
         peakGyro: c.peakGyro, minAcc: c.minAcc,
         takeoffT: c.takeoffT,
@@ -404,7 +472,7 @@
     }
   }
 
-  const api = { TrickEngine, classify, lateInfo, integrateSamples, orientationTrack, DEFAULTS };
+  const api = { TrickEngine, classify, lateInfo, integrateSamples, orientationTrack, turnRates, DEFAULTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TrickEngineLib = api;
 })(typeof window !== 'undefined' ? window : globalThis);

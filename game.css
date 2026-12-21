@@ -70,6 +70,7 @@ button.g-devlink { font: inherit; font-size: .9rem; background: none; border: 0;
 .g-stance input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
 .g-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .g-stance-btn { font: inherit; color: #fff; background: rgba(0,0,0,.65); border: 2px solid var(--g-cyan); border-radius: 999px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+.g-stance-btn[hidden] { display: none; }
 .g-stance-btn b { color: var(--g-cyan); }
 .g-stance-btn:focus-visible { outline: 3px solid var(--g-cyan); outline-offset: 3px; }
 
@@ -129,6 +130,7 @@ button.g-devlink { font: inherit; font-size: .9rem; background: none; border: 0;
 .g-foot { padding-top: 10px; display: grid; gap: 10px; justify-items: center; }
 .g-status { margin: 0; background: rgba(0,0,0,.65); border-radius: 999px; padding: 6px 16px; font-weight: 800; }
 .g-status[data-state="air"] { background: var(--g-yellow); color: var(--g-ink); }
+.g-status[data-state="nollie"] { background: var(--g-green); color: var(--g-ink); }
 .g-status[data-state="demo"] { background: var(--g-cyan); color: var(--g-ink); }
 .g-status[data-state="off"] { background: var(--g-pink); color: var(--g-ink); }
 .g-foot-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }

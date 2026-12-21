@@ -5,7 +5,7 @@
  * Die Seite selbst wird immer beim Server geprüft (no-cache), sonst hält der HTTP-Cache alte Versionen fest.
  * version.json (Update-Prüfung) und Anfragen an die GitHub-API (Log-Upload) werden nicht angefasst.
  */
-const CACHE = 'flipphone-v0.19';
+const CACHE = 'flipphone-v0.20';
 const SHELL = ['./', 'index.html', 'style.css', 'game.css', 'engine.js', 'sim.js', 'viz.js', 'app.js', 'game.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
