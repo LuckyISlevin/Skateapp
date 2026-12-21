@@ -95,6 +95,28 @@
     });
   }
 
+  // --- Stance: Umschalter im Menü und während des Spiels -----------------------------------
+  // Umrechnung (Kick/Heel und BS/FS spiegeln) macht app.js, hier nur Anzeige und Reaktion.
+  const STANCE_NAME = { regular: 'Regular', goofy: 'Goofy' };
+  const stanceRadios = document.querySelectorAll('input[name="gStance"]');
+  function renderStance() {
+    stanceRadios.forEach((r) => { r.checked = r.value === A.settings.stance; });
+    $('gStanceBtn').querySelector('b').textContent = STANCE_NAME[A.settings.stance];
+  }
+  stanceRadios.forEach((r) => r.addEventListener('change', () => { if (r.checked) A.setStance(r.value); }));
+  $('gStanceBtn').addEventListener('click', () => {
+    if (airborne) return; // nicht mitten im Wurf
+    A.setStance(A.settings.stance === 'goofy' ? 'regular' : 'goofy');
+    if (anim && anim.kind === 'replay') return; // Ergebnis kommt beim Aufsetzen, schon mit neuer Stance
+    if (mode === 'ladder') { // Ziel-Trick dreht jetzt andersrum: nochmal vormachen
+      if (anim && anim.kind === 'demo') rest = M3.I;
+      finishAnim(); demo();
+      return;
+    }
+    setBanner('Stance', STANCE_NAME[A.settings.stance], lastThrow ? `Letzter Wurf wäre: ${lastThrow.result.name}` : 'Wirf irgendeinen Trick', 'info');
+  });
+  renderStance();
+
   // --- Sensoren starten (muss aus einem Tap kommen, wegen iOS-Berechtigung) -----------------
   async function ensureSensors() {
     const res = await A.start();
@@ -245,6 +267,7 @@
   // --- Ereignisse aus der Erkennung -------------------------------------------------------
   A.on((type, data) => {
     if (type === 'nodata') updateSimBtn();
+    if (type === 'stance') renderStance();
     if (screen !== 'play' || $('gameView').hidden) return;
     if (type === 'takeoff') {
       airborne = true;
